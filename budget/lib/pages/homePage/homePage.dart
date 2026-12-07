@@ -281,7 +281,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                             Tooltip(
                               message: "edit-home".tr(),
                               child: IconButton(
-                                padding: EdgeInsetsDirectional.all(15),
+                                padding: EdgeInsetsDirectional.all(12),
                                 onPressed: () {
                                   pushRoute(context, EditHomePage());
                                 },
@@ -311,7 +311,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                               alignment: AlignmentDirectional.bottomStart,
                               padding: EdgeInsetsDirectional.only(
                                   start: 9,
-                                  bottom: enableDoubleColumn(context) ? 10 : 17,
+                                  bottom: enableDoubleColumn(context) ? 10 : 14,
                                   end: 9),
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.end,

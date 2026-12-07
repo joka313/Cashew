@@ -1322,7 +1322,10 @@ bool getCenteredTitleSmall(
       (MediaQuery.sizeOf(context).height <= MIN_HEIGHT_FOR_HEADER ||
           appStateSettings["forceSmallHeader"] == true)) {
     return true;
-  } else if (backButtonEnabled && getPlatform() == PlatformOS.isIOS) {
+  } else if (backButtonEnabled &&
+      (getPlatform() == PlatformOS.isIOS ||
+          (getPlatform() == PlatformOS.web &&
+              getIsFullScreen(context) == false))) {
     return true;
   }
   return false;
@@ -1333,13 +1336,15 @@ double getExpandedHeaderHeight(
     {bool? isHomePageSpace}) {
   if (expandedHeightPassed != null) return expandedHeightPassed;
   double height = MediaQuery.sizeOf(context).height;
+  bool useCompactHeader =
+      getPlatform() == PlatformOS.isIOS || getPlatform() == PlatformOS.web;
 
-  double minHeaderHeight = getPlatform() == PlatformOS.isIOS
+  double minHeaderHeight = useCompactHeader
       ? isHomePageSpace == true
           ? 0
           : 100
       : 110;
-  double maxHeaderHeight = getPlatform() == PlatformOS.isIOS
+  double maxHeaderHeight = useCompactHeader
       ? isHomePageSpace == true
           ? 0
           : 100
