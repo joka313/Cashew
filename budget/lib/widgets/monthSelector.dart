@@ -171,9 +171,7 @@ class MonthSelectorState extends State<MonthSelector> {
                                               text: getMonth(currentDateTime),
                                               textColor:
                                                   getColor(context, "black"),
-                                              fontWeight: isToday
-                                                  ? FontWeight.bold
-                                                  : FontWeight.normal,
+                                              fontWeight: FontWeight.bold,
                                               overflow: TextOverflow.clip,
                                               maxLines: 1,
                                               textAlign: TextAlign.center,

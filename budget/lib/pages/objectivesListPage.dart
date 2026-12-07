@@ -104,7 +104,7 @@ class ObjectivesListPageState extends State<ObjectivesListPage> {
         ObjectiveList(
             showExamplesIfEmpty: true, objectiveType: ObjectiveType.goal),
         SliverToBoxAdapter(
-          child: SizedBox(height: 50),
+          child: SizedBox(height: 110),
         ),
       ],
     );

@@ -78,9 +78,18 @@ class BudgetContainer extends StatelessWidget {
           totalSpent = totalSpent * determineBudgetPolarity(budget);
           return Container(
             // height: height,
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadiusDirectional.circular(18),
+              border: Border.all(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white.withOpacity(0.06)
+                    : Colors.black.withOpacity(0.05),
+                width: 1,
+              ),
+            ),
             child: ClipRRect(
               clipBehavior: Clip.antiAlias,
-              borderRadius: BorderRadiusDirectional.circular(15),
+              borderRadius: BorderRadiusDirectional.circular(18),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [

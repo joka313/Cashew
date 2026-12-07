@@ -98,10 +98,10 @@ class _IncomeExpenseTabSelectorState extends State<IncomeExpenseTabSelector>
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     Widget tabSelector = ClipRRect(
       borderRadius: widget.hasBorderRadius
-          ? BorderRadiusDirectional.circular(
-              getPlatform() == PlatformOS.isIOS ? 10 : 15)
+          ? BorderRadiusDirectional.circular(15)
           : BorderRadiusDirectional.zero,
       child: Material(
         color: widget.unselectedColor == null
@@ -119,7 +119,11 @@ class _IncomeExpenseTabSelectorState extends State<IncomeExpenseTabSelector>
           dividerColor: Colors.transparent,
           indicatorColor: Colors.transparent,
           indicatorSize: TabBarIndicatorSize.tab,
+          indicatorPadding:
+              widget.hasBorderRadius ? const EdgeInsets.all(4) : EdgeInsets.zero,
           indicator: BoxDecoration(
+            borderRadius:
+                widget.hasBorderRadius ? BorderRadius.circular(11) : null,
             color: widget.color != null
                 ? widget.color
                 : (appStateSettings["materialYou"]
@@ -164,6 +168,20 @@ class _IncomeExpenseTabSelectorState extends State<IncomeExpenseTabSelector>
         ),
       ),
     );
+    if (widget.hasBorderRadius) {
+      tabSelector = Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadiusDirectional.circular(15),
+          border: Border.all(
+            color: isDark
+                ? Colors.white.withOpacity(0.06)
+                : Colors.black.withOpacity(0.05),
+            width: 1,
+          ),
+        ),
+        child: tabSelector,
+      );
+    }
     if (widget.belowWidgetBuilder == null)
       return tabSelector;
     else

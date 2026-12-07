@@ -457,8 +457,7 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
       animation: _tabController.animation!,
       builder: (BuildContext context, Widget? child) {
         return ClipRRect(
-          borderRadius: BorderRadiusDirectional.circular(
-              getPlatform() == PlatformOS.isIOS ? 10 : 15),
+          borderRadius: BorderRadiusDirectional.circular(15),
           child: SizeTransition(
             sizeFactor: _tabController.animation!,
             axis: Axis.horizontal,
@@ -553,8 +552,7 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                       double animationProgress =
                           _tabController.animation?.value ?? 0;
                       return ClipRRect(
-                        borderRadius: BorderRadiusDirectional.circular(
-                            getPlatform() == PlatformOS.isIOS ? 10 : 15),
+                        borderRadius: BorderRadiusDirectional.circular(15),
                         child: Stack(
                           alignment: AlignmentDirectional.center,
                           children: [
@@ -755,10 +753,16 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                   decoration: BoxDecoration(
                     color: getColor(context, "lightDarkAccentHeavyLight"),
                     boxShadow: boxShadowCheck(boxShadowGeneral(context)),
-                    borderRadius: BorderRadiusDirectional.circular(15),
+                    borderRadius: BorderRadiusDirectional.circular(18),
+                    border: Border.all(
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white.withOpacity(0.06)
+                          : Colors.black.withOpacity(0.05),
+                      width: 1,
+                    ),
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadiusDirectional.circular(15),
+                    borderRadius: BorderRadiusDirectional.circular(18),
                     child: Column(
                       mainAxisSize: MainAxisSize.max,
                       children: [
@@ -1225,7 +1229,7 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
           selectedDateTimeRange: selectedDateTimeRange,
         ),
       ),
-      SliverToBoxAdapter(child: SizedBox(height: 40)),
+      SliverToBoxAdapter(child: SizedBox(height: 110)),
     ];
 
     return WillPopScope(
@@ -1264,8 +1268,7 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
             ),
           ),
         ),
-        title:
-            widget.wallet == null ? "all-spending".tr() : widget.wallet!.name,
+        title: widget.wallet == null ? "summary".tr() : widget.wallet!.name,
         capitalizeTitle: widget.wallet == null,
         actions: enableDoubleColumn(context) && widget.wallet == null
             ? [
@@ -1328,36 +1331,44 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                     ],
                   ),
                 if (widget.wallet == null)
-                  AppBarIconAppear(
-                    scrollController: _scrollController,
-                    child: CustomPopupMenuButton(
-                      showButtons: true,
-                      keepOutFirst: true,
-                      items: [
-                        // DropdownItemMenu(
-                        //   id: "select-period",
-                        //   label: "select-period-tooltip".tr(),
-                        //   icon: appStateSettings["outlinedIcons"]
-                        //       ? Icons.timelapse_outlined
-                        //       : Icons.timelapse_rounded,
-                        //   action: () async {
-                        //     selectAllSpendingPeriod();
-                        //   },
-                        // ),
-                        DropdownItemMenu(
-                          id: "filters",
-                          label: "filters".tr(),
-                          icon: appStateSettings["outlinedIcons"]
-                              ? Icons.filter_alt_outlined
-                              : Icons.filter_alt_rounded,
-                          action: () async {
-                            selectAllSpendingFilters();
-                          },
-                          selected: searchFilters?.isClear(
-                                  ignoreDateTimeRange: true) ==
-                              false,
+                  IconButton(
+                    padding: EdgeInsetsDirectional.all(15),
+                    tooltip: "search-transactions".tr(),
+                    onPressed: () {
+                      pushRoute(
+                        context,
+                        TransactionsSearchPage(
+                          initialFilters:
+                              (searchFilters ?? SearchFilters()).copyWith(
+                            dateTimeRange:
+                                getDateTimeRangeForPassedSearchFilters(
+                              cycleSettingsExtension: "",
+                              selectedDateTimeRange: selectedDateTimeRange,
+                            ),
+                          ),
                         ),
-                      ],
+                      );
+                    },
+                    icon: Icon(
+                      appStateSettings["outlinedIcons"]
+                          ? Icons.search_outlined
+                          : Icons.search_rounded,
+                    ),
+                  ),
+                if (widget.wallet == null)
+                  IconButton(
+                    tooltip: "filters".tr(),
+                    onPressed: () {
+                      selectAllSpendingFilters();
+                    },
+                    padding: EdgeInsetsDirectional.all(15 - 8),
+                    icon: SelectedIconForIconButton(
+                      iconData: appStateSettings["outlinedIcons"]
+                          ? Icons.filter_alt_outlined
+                          : Icons.filter_alt_rounded,
+                      isSelected: searchFilters?.isClear(
+                              ignoreDateTimeRange: true) ==
+                          false,
                     ),
                   ),
               ],
@@ -2173,9 +2184,15 @@ class WalletDetailsLineGraph extends StatelessWidget {
           child: Container(
             margin: EdgeInsetsDirectional.symmetric(horizontal: 13),
             decoration: BoxDecoration(
-              borderRadius: BorderRadiusDirectional.all(Radius.circular(15)),
+              borderRadius: BorderRadiusDirectional.all(Radius.circular(18)),
               color: getColor(context, "lightDarkAccentHeavyLight"),
               boxShadow: boxShadowCheck(boxShadowGeneral(context)),
+              border: Border.all(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white.withOpacity(0.06)
+                    : Colors.black.withOpacity(0.05),
+                width: 1,
+              ),
             ),
             child: spendingGraph,
           ),
@@ -2809,27 +2826,37 @@ class SelectedPeriodHeaderLabel extends StatelessWidget {
   final IconData iconData;
   @override
   Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     return Tappable(
       color: color,
-      child: Padding(
-        padding: EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 5),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadiusDirectional.circular(15),
+          border: Border.all(
+            color: isDark
+                ? Colors.white.withOpacity(0.08)
+                : Colors.black.withOpacity(0.05),
+            width: 1,
+          ),
+        ),
+        padding: EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 8),
         child: Row(
           children: [
             Padding(
-              padding: const EdgeInsetsDirectional.all(5),
+              padding: const EdgeInsetsDirectional.all(3),
               child: Icon(
                 iconData,
-                size: 24,
+                size: 22,
                 color: textColor,
               ),
             ),
             SizedBox(
-              width: 3,
+              width: 5,
             ),
             Flexible(
               child: TextFont(
                 text: text,
-                fontSize: 18.5,
+                fontSize: 17,
                 textColor: textColor,
                 fontWeight: FontWeight.bold,
                 maxLines: 2,
@@ -2838,7 +2865,7 @@ class SelectedPeriodHeaderLabel extends StatelessWidget {
           ],
         ),
       ),
-      borderRadius: getPlatform() == PlatformOS.isIOS ? 10 : 15,
+      borderRadius: 15,
       onTap: onTap,
     );
   }

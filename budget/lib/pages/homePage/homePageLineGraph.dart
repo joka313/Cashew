@@ -50,9 +50,15 @@ class HomePageLineGraph extends StatelessWidget {
         child: Container(
           margin: EdgeInsetsDirectional.symmetric(horizontal: 13),
           decoration: BoxDecoration(
-            borderRadius: BorderRadiusDirectional.all(Radius.circular(15)),
+            borderRadius: BorderRadiusDirectional.all(Radius.circular(18)),
             color: getColor(context, "lightDarkAccentHeavyLight"),
             boxShadow: boxShadowCheck(boxShadowGeneral(context)),
+            border: Border.all(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? Colors.white.withOpacity(0.06)
+                  : Colors.black.withOpacity(0.05),
+              width: 1,
+            ),
           ),
           child: appStateSettings["lineGraphDisplayType"] ==
                   LineGraphDisplay.Default30Days.index

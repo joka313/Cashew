@@ -206,10 +206,12 @@ class SettingsContainerOpenPage extends StatelessWidget {
       child: OpenContainerNavigation(
         onClosed: onClosed,
         onOpen: onOpen,
-        closedColor:
-            backgroundColor ?? Theme.of(context).colorScheme.background,
+        closedColor: backgroundColor ??
+            (isOutlined == true
+                ? Theme.of(context).colorScheme.background
+                : Colors.transparent),
         borderRadius: isOutlined == true
-            ? 10
+            ? 16
             : getIsFullScreen(context)
                 ? 20
                 : 0,
@@ -387,24 +389,34 @@ class SettingsContainerOutlined extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    double defaultIconSize = 25;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color borderColor = appStateSettings["materialYou"]
+        ? Theme.of(context)
+            .colorScheme
+            .secondary
+            .withOpacity(isDark ? 0.28 : 0.35)
+        : (isDark
+            ? Colors.white.withOpacity(0.14)
+            : Colors.black.withOpacity(0.12));
+    final Color fillColor =
+        isDark ? Colors.white.withOpacity(0.025) : Colors.transparent;
+    double defaultIconSize = 24;
     Widget content;
     if (isOutlinedColumn == true) {
       content = Container(
         decoration: BoxDecoration(
+          color: fillColor,
           border: Border.all(
-            color: (appStateSettings["materialYou"]
-                ? Theme.of(context).colorScheme.secondary.withOpacity(0.5)
-                : getColor(context, "lightDarkAccentHeavy")),
-            width: 2,
+            color: borderColor,
+            width: 1.2,
           ),
-          borderRadius: BorderRadiusDirectional.circular(10),
+          borderRadius: BorderRadiusDirectional.circular(16),
         ),
         padding: EdgeInsetsDirectional.only(
-          start: horizontalPadding ?? 3,
-          end: horizontalPadding ?? 3,
-          top: verticalPadding ?? 14,
-          bottom: verticalPadding ?? 14,
+          start: horizontalPadding ?? 4,
+          end: horizontalPadding ?? 4,
+          top: verticalPadding ?? 15,
+          bottom: verticalPadding ?? 15,
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -415,7 +427,7 @@ class SettingsContainerOutlined extends StatelessWidget {
                     scale: iconScale ?? 1,
                     child: Icon(
                       icon,
-                      size: iconSize ?? defaultIconSize + 5,
+                      size: iconSize ?? defaultIconSize + 4,
                       color: Theme.of(context).colorScheme.secondary,
                     ),
                   ),
@@ -423,7 +435,8 @@ class SettingsContainerOutlined extends StatelessWidget {
             TextFont(
               text: title,
               fontSize: 13,
-              textColor: getColor(context, "black").withOpacity(0.8),
+              fontWeight: FontWeight.w600,
+              textColor: getColor(context, "black").withOpacity(0.85),
               maxLines: 2,
               autoSizeText: true,
               textAlign: TextAlign.center,
@@ -437,6 +450,7 @@ class SettingsContainerOutlined extends StatelessWidget {
               fixParagraphMargin: true,
               text: title,
               fontSize: isExpanded == false ? 16 : 14.5,
+              fontWeight: FontWeight.w600,
               maxLines: 1,
               overflow: TextOverflow.clip,
             )
@@ -448,37 +462,37 @@ class SettingsContainerOutlined extends StatelessWidget {
                   fixParagraphMargin: true,
                   text: title,
                   fontSize: 16,
+                  fontWeight: FontWeight.w600,
                   maxLines: 1,
                 ),
                 Container(height: 3),
                 TextFont(
                   text: description!,
-                  fontSize: 11,
+                  fontSize: 11.5,
                   maxLines: 5,
                   textColor: appStateSettings["increaseTextContrast"]
                       ? getColor(context, "textLight")
                       : Theme.of(context)
                           .colorScheme
                           .secondary
-                          .withOpacity(0.5),
+                          .withOpacity(0.55),
                 ),
               ],
             );
       content = Container(
         decoration: BoxDecoration(
+          color: fillColor,
           border: Border.all(
-            color: (appStateSettings["materialYou"]
-                ? Theme.of(context).colorScheme.secondary.withOpacity(0.5)
-                : getColor(context, "lightDarkAccentHeavy")),
-            width: 2,
+            color: borderColor,
+            width: 1.2,
           ),
-          borderRadius: BorderRadiusDirectional.circular(10),
+          borderRadius: BorderRadiusDirectional.circular(16),
         ),
         padding: EdgeInsetsDirectional.only(
-          start: horizontalPadding ?? 13,
-          end: horizontalPadding ?? 4,
-          top: verticalPadding ?? 14,
-          bottom: verticalPadding ?? 14,
+          start: horizontalPadding ?? 14,
+          end: horizontalPadding ?? 8,
+          top: verticalPadding ?? 15,
+          bottom: verticalPadding ?? 15,
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -490,7 +504,7 @@ class SettingsContainerOutlined extends StatelessWidget {
                 ? SizedBox.shrink()
                 : Padding(
                     padding: EdgeInsetsDirectional.only(
-                        end: 8 +
+                        end: 10 +
                             defaultIconSize -
                             (iconSize ?? defaultIconSize)),
                     child: Transform.scale(
@@ -502,7 +516,7 @@ class SettingsContainerOutlined extends StatelessWidget {
                       ),
                     ),
                   ),
-            isWideOutlined == true ? SizedBox(width: 3) : SizedBox.shrink(),
+            isWideOutlined == true ? SizedBox(width: 2) : SizedBox.shrink(),
             isExpanded
                 ? Expanded(child: textContent)
                 : Flexible(
@@ -520,7 +534,7 @@ class SettingsContainerOutlined extends StatelessWidget {
       onLongPress: onLongPress,
       color: Colors.transparent,
       onTap: onTap,
-      borderRadius: 10,
+      borderRadius: 16,
       child: content,
     );
   }
@@ -701,15 +715,15 @@ class SettingsHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsetsDirectional.only(
-        start: 63,
-        end: 63,
-        top: 15,
-        bottom: 7,
+        start: 24,
+        end: 24,
+        top: 18,
+        bottom: 8,
       ),
       child: TextFont(
         text: title.capitalizeFirst,
-        fontSize: 15,
-        fontWeight: FontWeight.bold,
+        fontSize: 13.5,
+        fontWeight: FontWeight.w700,
         textColor: Theme.of(context).colorScheme.primary,
       ),
     );

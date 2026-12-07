@@ -164,7 +164,7 @@ class BudgetsListPageState extends State<BudgetsListPage> {
           },
         ),
         SliverToBoxAdapter(
-          child: SizedBox(height: 50),
+          child: SizedBox(height: 110),
         ),
       ],
     );

@@ -14,7 +14,7 @@ class AddButton extends StatelessWidget {
     this.width = 110,
     this.height = 52,
     this.openPage,
-    this.borderRadius = 15,
+    this.borderRadius = 18,
     this.icon,
     this.afterOpenPage,
     this.onOpenPage,
@@ -35,9 +35,12 @@ class AddButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     Color color = appStateSettings["materialYou"]
-        ? Theme.of(context).colorScheme.secondary.withOpacity(0.3)
-        : getColor(context, "lightDarkAccentHeavy");
+        ? Theme.of(context).colorScheme.secondary.withOpacity(0.28)
+        : (isDark
+            ? Colors.white.withOpacity(0.14)
+            : Colors.black.withOpacity(0.12));
     Widget getButton(onTap) {
       return Tappable(
         color: Colors.transparent,
@@ -46,7 +49,7 @@ class AddButton extends StatelessWidget {
           padding: padding,
           decoration: BoxDecoration(
             border: Border.all(
-              width: 1.5,
+              width: 1.2,
               color: color,
             ),
             borderRadius: BorderRadiusDirectional.circular(borderRadius),

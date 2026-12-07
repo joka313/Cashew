@@ -994,7 +994,8 @@ class TransactionsEntriesSpendingSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    double borderRadius = getPlatform() == PlatformOS.isIOS ? 5 : 10;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    double borderRadius = 14;
     return AnimatedExpanded(
       axis: Axis.vertical,
       expand: show,
@@ -1026,9 +1027,18 @@ class TransactionsEntriesSpendingSummary extends StatelessWidget {
                 openContainer();
               },
               onLongPress: onLongPress,
-              child: Padding(
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadiusDirectional.circular(borderRadius),
+                  border: Border.all(
+                    color: isDark
+                        ? Colors.white.withOpacity(0.07)
+                        : Colors.black.withOpacity(0.05),
+                    width: 1,
+                  ),
+                ),
                 padding: const EdgeInsetsDirectional.symmetric(
-                    vertical: 5, horizontal: 5),
+                    vertical: 9, horizontal: 8),
                 child: Row(
                   children: [
                     Expanded(
@@ -1053,6 +1063,7 @@ class TransactionsEntriesSpendingSummary extends StatelessWidget {
                                       Provider.of<AllWallets>(context), number,
                                       finalNumber: expense.abs()),
                                   fontSize: 15,
+                                  fontWeight: FontWeight.w600,
                                   textColor: getColor(context, "expenseAmount"),
                                   autoSizeText: true,
                                   minFontSize: 9,
@@ -1086,6 +1097,7 @@ class TransactionsEntriesSpendingSummary extends StatelessWidget {
                                       Provider.of<AllWallets>(context), number,
                                       finalNumber: income.abs()),
                                   fontSize: 15,
+                                  fontWeight: FontWeight.w600,
                                   textColor: getColor(context, "incomeAmount"),
                                   autoSizeText: true,
                                   minFontSize: 9,
@@ -1116,6 +1128,7 @@ class TransactionsEntriesSpendingSummary extends StatelessWidget {
                                           number,
                                           finalNumber: netSpending.abs()),
                                   fontSize: 15,
+                                  fontWeight: FontWeight.w600,
                                   // "Total amount color" setting
                                   textColor: appStateSettings[
                                                   "netTotalsColorful"] !=

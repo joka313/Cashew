@@ -45,7 +45,7 @@ class _HomePagePieChartState extends State<HomePagePieChart>
         initialPage: appStateSettings["pieChartTotal"] != "incoming" ? 0 : 1);
     TransactionCategory? selectedCategory;
 
-    const double borderRadius = 15;
+    const double borderRadius = 18;
     return KeepAliveClientMixin(
       child: Padding(
         padding:
@@ -54,6 +54,15 @@ class _HomePagePieChartState extends State<HomePagePieChart>
           decoration: BoxDecoration(
             boxShadow: boxShadowCheck(boxShadowGeneral(context)),
             borderRadius: BorderRadiusDirectional.circular(borderRadius),
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadiusDirectional.circular(borderRadius),
+            border: Border.all(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? Colors.white.withOpacity(0.06)
+                  : Colors.black.withOpacity(0.05),
+              width: 1,
+            ),
           ),
           child: ClipRRect(
             borderRadius: BorderRadiusDirectional.circular(borderRadius),

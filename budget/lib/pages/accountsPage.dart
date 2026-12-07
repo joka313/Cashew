@@ -295,6 +295,8 @@ class AccountsPageState extends State<AccountsPage> {
                       controller: _urlController,
                       labelText: "Worker URL (hoặc dán URL#Token)",
                       icon: Icons.link_rounded,
+                      textCapitalization: TextCapitalization.none,
+                      autocorrect: false,
                       padding: EdgeInsetsDirectional.zero,
                       onChanged: (val) {
                         if (val.contains("#")) {
@@ -312,6 +314,8 @@ class AccountsPageState extends State<AccountsPage> {
                       labelText: "Sync Token",
                       icon: Icons.key_rounded,
                       obscureText: true,
+                      textCapitalization: TextCapitalization.none,
+                      autocorrect: false,
                       padding: EdgeInsetsDirectional.zero,
                     ),
                     const SizedBox(height: 14),

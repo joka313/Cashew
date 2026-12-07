@@ -91,7 +91,7 @@ class MoreActionsPageState extends State<MoreActionsPage> {
     return OrientationBuilder(builder: (context, _) {
       return PageFramework(
         key: pageState,
-        title: "more-actions".tr(),
+        title: "more".tr(),
         backButton: false,
         horizontalPaddingConstrained: true,
         actions: [
@@ -360,6 +360,7 @@ class MorePages extends StatelessWidget {
                 )
               ],
             ),
+          if (!hasSideNavigation) const SizedBox(height: 110),
           if (hasSideNavigation) SettingsPageContent(),
         ],
       ),
@@ -433,78 +434,144 @@ class SettingsPageFrameworkState extends State<SettingsPageFramework> {
   }
 }
 
+class _SettingsSectionCard extends StatelessWidget {
+  const _SettingsSectionCard({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    if (children.isEmpty) return const SizedBox.shrink();
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color dividerColor = getColor(context, "dividerColor");
+    return Container(
+      margin: const EdgeInsetsDirectional.symmetric(horizontal: 13, vertical: 2),
+      decoration: BoxDecoration(
+        color: getColor(context, "lightDarkAccentHeavyLight"),
+        borderRadius: BorderRadiusDirectional.circular(18),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withOpacity(0.06)
+              : Colors.black.withOpacity(0.05),
+          width: 1,
+        ),
+        boxShadow: boxShadowCheck(boxShadowGeneral(context)),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadiusDirectional.circular(18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (int i = 0; i < children.length; i++) ...[
+              if (i > 0)
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: 60,
+                  color: dividerColor,
+                ),
+              children[i],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class SettingsPageContent extends StatelessWidget {
   const SettingsPageContent({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       mainAxisAlignment: MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SettingsHeader(title: "theme".tr()),
-        Builder(
-          builder: (context) {
-            late Color? selectedColor =
-                HexColor(appStateSettings["accentColor"]);
+        _SettingsSectionCard(
+          children: [
+            Builder(
+              builder: (context) {
+                late Color? selectedColor = HexColor(
+                  appStateSettings["accentColor"],
+                  defaultColor: Theme.of(context).colorScheme.primary,
+                );
 
-            return SettingsContainer(
-              onTap: () {
-                openBottomSheet(
-                  context,
-                  useParentContextForTheme: false,
-                  PopupFramework(
-                    title: "select-color".tr(),
-                    child: Column(
-                      children: [
-                        getPlatform() == PlatformOS.isIOS
-                            ? Padding(
-                                padding: const EdgeInsetsDirectional.only(
-                                    bottom: 8.0),
-                                child: SettingsContainerSwitch(
-                                  title: "colorful-interface".tr(),
-                                  onSwitched: (value) {
-                                    updateSettings("materialYou", value,
-                                        updateGlobalState: true);
-                                  },
-                                  initialValue: appStateSettings["materialYou"],
-                                  icon: appStateSettings["outlinedIcons"]
-                                      ? Icons.brush_outlined
-                                      : Icons.brush_rounded,
-                                  enableBorderRadius: true,
-                                ),
-                              )
-                            : SizedBox.shrink(),
-                        SelectColor(
-                          selectableColorsList: selectableAccentColors(context),
-                          includeThemeColor: false,
-                          selectedColor: selectedColor,
-                          setSelectedColor: (color) {
-                            selectedColor = color;
-                            updateSettings("accentColor", toHexString(color),
-                                updateGlobalState: true);
-                            updateSettings("accentSystemColor", false,
-                                updateGlobalState: true);
-                            updateWidgetColorsAndText(context);
-                          },
-                          useSystemColorPrompt: true,
+                return SettingsContainer(
+                  onTap: () {
+                    openBottomSheet(
+                      context,
+                      useParentContextForTheme: false,
+                      PopupFramework(
+                        title: "select-color".tr(),
+                        child: Column(
+                          children: [
+                            getPlatform() == PlatformOS.isIOS
+                                ? Padding(
+                                    padding: const EdgeInsetsDirectional.only(
+                                        bottom: 8.0),
+                                    child: SettingsContainerSwitch(
+                                      title: "colorful-interface".tr(),
+                                      onSwitched: (value) {
+                                        updateSettings("materialYou", value,
+                                            updateGlobalState: true);
+                                      },
+                                      initialValue:
+                                          appStateSettings["materialYou"],
+                                      icon: appStateSettings["outlinedIcons"]
+                                          ? Icons.brush_outlined
+                                          : Icons.brush_rounded,
+                                      enableBorderRadius: true,
+                                    ),
+                                  )
+                                : SizedBox.shrink(),
+                            SelectColor(
+                              selectableColorsList:
+                                  selectableAccentColors(context),
+                              includeThemeColor: false,
+                              selectedColor: selectedColor,
+                              setSelectedColor: (color) {
+                                selectedColor = color;
+                                updateSettings(
+                                    "accentColor", toHexString(color),
+                                    updateGlobalState: true);
+                                updateSettings("accentSystemColor", false,
+                                    updateGlobalState: true);
+                                updateWidgetColorsAndText(context);
+                              },
+                              useSystemColorPrompt: true,
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
+                    );
+                  },
+                  title: "accent-color".tr(),
+                  description: "accent-color-description".tr(),
+                  icon: appStateSettings["outlinedIcons"]
+                      ? Icons.color_lens_outlined
+                      : Icons.color_lens_rounded,
+                  afterWidget: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: selectedColor ??
+                          Theme.of(context).colorScheme.primary,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white.withOpacity(0.85)
+                            : Colors.black.withOpacity(0.15),
+                        width: 2,
+                      ),
                     ),
                   ),
                 );
               },
-              title: "accent-color".tr(),
-              description: "accent-color-description".tr(),
-              icon: appStateSettings["outlinedIcons"]
-                  ? Icons.color_lens_outlined
-                  : Icons.color_lens_rounded,
-            );
-          },
-        ),
-        getPlatform() == PlatformOS.isIOS
-            ? SizedBox.shrink()
-            : SettingsContainerSwitch(
+            ),
+            if (getPlatform() != PlatformOS.isIOS)
+              SettingsContainerSwitch(
                 title: "material-you".tr(),
                 description: "material-you-description".tr(),
                 onSwitched: (value) {
@@ -515,61 +582,62 @@ class SettingsPageContent extends StatelessWidget {
                     ? Icons.brush_outlined
                     : Icons.brush_rounded,
               ),
-        ThemeSettingsDropdown(),
+            ThemeSettingsDropdown(),
+          ],
+        ),
 
         // EnterName(),
         SettingsHeader(title: "preferences".tr()),
-
-        SettingsContainerOpenPage(
-          openPage: EditHomePage(),
-          title: "edit-home-page".tr(),
-          icon: appStateSettings["outlinedIcons"]
-              ? Icons.home_outlined
-              : Icons.home_rounded,
-        ),
-
-        notificationsGlobalEnabled && getIsFullScreen(context) == false
-            ? SettingsContainerOpenPage(
+        _SettingsSectionCard(
+          children: [
+            SettingsContainerOpenPage(
+              openPage: EditHomePage(),
+              title: "edit-home-page".tr(),
+              icon: appStateSettings["outlinedIcons"]
+                  ? Icons.home_outlined
+                  : Icons.home_rounded,
+            ),
+            if (notificationsGlobalEnabled && getIsFullScreen(context) == false)
+              SettingsContainerOpenPage(
                 openPage: NotificationsPage(),
                 title: "notifications".tr(),
                 icon: appStateSettings["outlinedIcons"]
                     ? Icons.notifications_outlined
                     : Icons.notifications_rounded,
-              )
-            : SizedBox.shrink(),
-
-        BiometricsSettingToggle(),
-
-        SettingsContainer(
-          title: "language".tr(),
-          icon: appStateSettings["outlinedIcons"]
-              ? Icons.language_outlined
-              : Icons.language_rounded,
-          afterWidget: Tappable(
-            color: Theme.of(context).colorScheme.secondaryContainer,
-            borderRadius: 10,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: 16, vertical: 10),
-              child: TextFont(
-                text: languageDisplayFilter(
-                    appStateSettings["locale"].toString()),
-                fontSize: 14,
               ),
+            if (authAvailable || appStateSettings["requireAuth"] == true)
+              BiometricsSettingToggle(),
+            SettingsContainer(
+              title: "language".tr(),
+              icon: appStateSettings["outlinedIcons"]
+                  ? Icons.language_outlined
+                  : Icons.language_rounded,
+              afterWidget: Tappable(
+                color: Theme.of(context).colorScheme.secondaryContainer,
+                borderRadius: 10,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: 16, vertical: 10),
+                  child: TextFont(
+                    text: languageDisplayFilter(
+                        appStateSettings["locale"].toString()),
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+              onTap: () {
+                openLanguagePicker(context);
+              },
             ),
-          ),
-          onTap: () {
-            openLanguagePicker(context);
-          },
-        ),
-
-        SettingsContainerOpenPage(
-          openPage: MoreOptionsPagePreferences(),
-          title: "more-options".tr(),
-          description: "more-options-description".tr(),
-          icon: appStateSettings["outlinedIcons"]
-              ? Icons.app_registration_outlined
-              : Icons.app_registration_rounded,
+            SettingsContainerOpenPage(
+              openPage: MoreOptionsPagePreferences(),
+              title: "more-options".tr(),
+              description: "more-options-description".tr(),
+              icon: appStateSettings["outlinedIcons"]
+                  ? Icons.app_registration_outlined
+                  : Icons.app_registration_rounded,
+            ),
+          ],
         ),
 
         SettingsHeader(title: "tools-and-extras".tr()),
@@ -578,60 +646,62 @@ class SettingsPageContent extends StatelessWidget {
         //   title: "Auto Transactions",
         //   icon: appStateSettings["outlinedIcons"] ? Icons.auto_fix_high_outlined : Icons.auto_fix_high_rounded,
         // ),
-
-        appStateSettings["emailScanning"]
-            ? SettingsContainerOpenPage(
+        _SettingsSectionCard(
+          children: [
+            if (appStateSettings["emailScanning"] == true)
+              SettingsContainerOpenPage(
                 openPage: AutoTransactionsPageEmail(),
                 title: "auto-email-transactions".tr(),
                 icon: appStateSettings["outlinedIcons"]
                     ? Icons.mark_email_unread_outlined
                     : Icons.mark_email_unread_rounded,
-              )
-            : SizedBox.shrink(),
-
-        appStateSettings["notificationScanningDebug"] &&
-                getPlatform(ignoreEmulation: true) == PlatformOS.isAndroid
-            ? SettingsContainerOpenPage(
+              ),
+            if (appStateSettings["notificationScanningDebug"] == true &&
+                getPlatform(ignoreEmulation: true) == PlatformOS.isAndroid)
+              SettingsContainerOpenPage(
                 title: "Notification Transactions",
                 openPage: AutoTransactionsPageNotifications(),
                 icon: appStateSettings["outlinedIcons"]
                     ? Icons.edit_notifications_outlined
                     : Icons.edit_notifications_rounded,
-              )
-            : SizedBox.shrink(),
-
-        SettingsContainerOpenPage(
-          openPage: BillSplitter(),
-          title: "bill-splitter".tr(),
-          icon: appStateSettings["outlinedIcons"]
-              ? Icons.summarize_outlined
-              : Icons.summarize_rounded,
-        ),
-
-        SettingsContainerOpenPage(
-          openPage: ActivityPage(),
-          title: "transaction-activity-log".tr(),
-          icon: appStateSettings["outlinedIcons"]
-              ? Icons.ballot_outlined
-              : Icons.ballot_rounded,
+              ),
+            SettingsContainerOpenPage(
+              openPage: BillSplitter(),
+              title: "bill-splitter".tr(),
+              icon: appStateSettings["outlinedIcons"]
+                  ? Icons.summarize_outlined
+                  : Icons.summarize_rounded,
+            ),
+            SettingsContainerOpenPage(
+              openPage: ActivityPage(),
+              title: "transaction-activity-log".tr(),
+              icon: appStateSettings["outlinedIcons"]
+                  ? Icons.ballot_outlined
+                  : Icons.ballot_rounded,
+            ),
+          ],
         ),
 
         SettingsHeader(title: "import-and-export".tr()),
-
-        ExportCSV(),
-
-        ImportCSV(),
+        _SettingsSectionCard(
+          children: [
+            ExportCSV(),
+            ImportCSV(),
+          ],
+        ),
 
         SettingsHeader(title: "backups".tr()),
-
-        ExportDB(),
-
-        ImportDB(),
-
-        GoogleAccountLoginButton(
-          isOutlinedButton: false,
-          forceButtonName: "Cloudflare Sync",
+        _SettingsSectionCard(
+          children: [
+            ExportDB(),
+            ImportDB(),
+            GoogleAccountLoginButton(
+              isOutlinedButton: false,
+              forceButtonName: "Cloudflare Sync",
+            ),
+          ],
         ),
+        const SizedBox(height: 40),
       ],
     );
   }
