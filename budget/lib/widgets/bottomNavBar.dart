@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:budget/functions.dart';
+import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/editBudgetPage.dart';
 import 'package:budget/pages/editHomePage.dart';
 import 'package:budget/pages/editObjectivesPage.dart';
@@ -8,7 +9,6 @@ import 'package:budget/pages/transactionsListPage.dart';
 import 'package:budget/pages/upcomingOverdueTransactionsPage.dart';
 import 'package:budget/struct/navBarIconsData.dart';
 import 'package:budget/struct/settings.dart';
-import 'package:budget/vietqr/vietqr_scan_page.dart';
 import 'package:budget/widgets/fadeIn.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/widgets/navigationFramework.dart';
@@ -415,7 +415,7 @@ class NavBarScanButton extends StatelessWidget {
   Widget build(BuildContext context) {
     ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Tooltip(
-      message: "Quét VietQR",
+      message: "add-transaction".tr(),
       child: Container(
         width: _scanButtonSize,
         height: _scanButtonSize,
@@ -440,14 +440,19 @@ class NavBarScanButton extends StatelessWidget {
             onTap: () {
               Feedback.forTap(context);
               FocusScope.of(context).unfocus();
-              openVietQrScanFlow(context);
+              pushRoute(
+                context,
+                AddTransactionPage(
+                  routesToPopAfterDelete: RoutesToPopAfterDelete.None,
+                ),
+              );
             },
             child: Icon(
               appStateSettings["outlinedIcons"]
-                  ? Icons.qr_code_scanner_outlined
-                  : Icons.qr_code_scanner_rounded,
+                  ? Icons.add_outlined
+                  : Icons.add_rounded,
               color: colorScheme.onSecondary,
-              size: 26,
+              size: 28,
             ),
           ),
         ),
