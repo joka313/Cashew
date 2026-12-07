@@ -930,14 +930,7 @@ class EnableSignInWithGoogleFlyIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (isCloudflareSyncConfigured) return const SizedBox.shrink();
-    bool webSyncReminder = kIsWeb &&
-        appStateSettings["webSyncReminder"] != false &&
-        appStateSettings["backupSync"] != false;
-    if (webSyncReminder == false &&
-        (appStateSettings["enableGoogleLoginFlyIn"] != true ||
-            getIsFullScreen(context) == false)) return const SizedBox.shrink();
-    return const SignInWithGoogleFlyIn();
+    return const SizedBox.shrink();
   }
 }
 

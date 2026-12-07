@@ -313,50 +313,13 @@ Future<bool> runAllCloudFunctions(BuildContext context,
     if (isCloudflareSyncConfigured) {
       loadingIndeterminateKey.currentState?.setVisibility(true);
       await syncWithCloudflare(context: context);
-      loadingIndeterminateKey.currentState?.setVisibility(true);
-      await getExchangeRates();
-      loadingIndeterminateKey.currentState?.setVisibility(false);
-      Future.delayed(Duration(milliseconds: 2000), () {
-        runningCloudFunctions = false;
-      });
-      errorSigningInDuringCloud = false;
-      return true;
     }
-
-    loadingIndeterminateKey.currentState?.setVisibility(true);
-    await runForceSignIn(context);
-    await syncData(context);
-    if (appStateSettings["emailScanningPullToRefresh"] ||
-        entireAppLoaded == false) {
-      loadingIndeterminateKey.currentState?.setVisibility(true);
-      await parseEmailsInBackground(context, forceParse: true);
-    }
-    loadingIndeterminateKey.currentState?.setVisibility(true);
-    await syncPendingQueueOnServer(); //sync before download
-    loadingIndeterminateKey.currentState?.setVisibility(true);
-    await getCloudBudgets();
-    loadingIndeterminateKey.currentState?.setVisibility(true);
-    await createBackupInBackground(context);
     loadingIndeterminateKey.currentState?.setVisibility(true);
     await getExchangeRates();
   } catch (e) {
     print("Error running sync functions on load: " + e.toString());
     loadingIndeterminateKey.currentState?.setVisibility(false);
     runningCloudFunctions = false;
-    canSyncData = true;
-    if (e is DetailedApiRequestError &&
-            e.status == 401 &&
-            forceSignIn == true ||
-        e is PlatformException) {
-      // Request had invalid authentication credentials. Try logging out and back in.
-      // This stems from silent sign-in not providing the credentials for GDrive API for e.g.
-      await refreshGoogleSignIn();
-      runAllCloudFunctions(context);
-    } else {
-      if (kIsWeb && appStateSettings["webForceLoginPopupOnLaunch"] == true) {
-        signOutGoogle();
-      }
-    }
     return false;
   }
   loadingIndeterminateKey.currentState?.setVisibility(false);
@@ -485,26 +448,11 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework>
       // The watched tables emit once right away, ignore those
       DateTime autoSyncListenStart = DateTime.now();
       database.watchAllForAutoSync().listen((event) {
-        if (isCloudflareSyncConfigured) {
-          if (runningCloudFunctions == false &&
-              DateTime.now().difference(autoSyncListenStart) >
-                  Duration(seconds: 3)) {
-            scheduleCloudflareUpload();
-          }
-          return;
-        }
-        // Must be logged in to perform an automatic sync - googleUser != null
-        // If we remove this, it will ask the user to login though - but it can be annoying
-        // Users can visually see the last time of sync, especially on web where sign-in is not automatic,
-        // so it shouldn't be an issue
-        if (runningCloudFunctions == false && googleUser != null) {
-          createSyncBackup(changeMadeSync: true);
-        } else if (kIsWeb &&
-            googleUser == null &&
+        if (isCloudflareSyncConfigured &&
+            runningCloudFunctions == false &&
             DateTime.now().difference(autoSyncListenStart) >
                 Duration(seconds: 3)) {
-          // Not saved online yet, the sync reminder will ask for a sign in
-          cloudSyncPending.value = true;
+          scheduleCloudflareUpload();
         }
       });
 
