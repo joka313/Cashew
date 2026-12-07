@@ -3698,60 +3698,65 @@ class FinanceDatabase extends _$FinanceDatabase {
             syncLog.itemToUpdate,
             where: (tbl) =>
                 tbl.walletPk.equals(syncLog.pk) &
-                tbl.dateTimeModified.isSmallerThanValue(
-                  syncLog.transactionDateTime ?? DateTime.now(),
-                ),
+                (tbl.dateTimeModified.isNull() |
+                    tbl.dateTimeModified.isSmallerThanValue(
+                      syncLog.transactionDateTime ?? DateTime.now(),
+                    )),
           );
           batch.insert(wallets, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+              mode: InsertMode.insertOrIgnore);
         } else if (syncLog.updateLogType == UpdateLogType.TransactionCategory) {
           batch.update(
             categories,
             syncLog.itemToUpdate,
             where: (tbl) =>
                 tbl.categoryPk.equals(syncLog.pk) &
-                tbl.dateTimeModified.isSmallerThanValue(
-                  syncLog.transactionDateTime ?? DateTime.now(),
-                ),
+                (tbl.dateTimeModified.isNull() |
+                    tbl.dateTimeModified.isSmallerThanValue(
+                      syncLog.transactionDateTime ?? DateTime.now(),
+                    )),
           );
           batch.insert(categories, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+              mode: InsertMode.insertOrIgnore);
         } else if (syncLog.updateLogType == UpdateLogType.Budget) {
           batch.update(
             budgets,
             syncLog.itemToUpdate,
             where: (tbl) =>
                 tbl.budgetPk.equals(syncLog.pk) &
-                tbl.dateTimeModified.isSmallerThanValue(
-                  syncLog.transactionDateTime ?? DateTime.now(),
-                ),
+                (tbl.dateTimeModified.isNull() |
+                    tbl.dateTimeModified.isSmallerThanValue(
+                      syncLog.transactionDateTime ?? DateTime.now(),
+                    )),
           );
           batch.insert(budgets, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+              mode: InsertMode.insertOrIgnore);
         } else if (syncLog.updateLogType == UpdateLogType.CategoryBudgetLimit) {
           batch.update(
             categoryBudgetLimits,
             syncLog.itemToUpdate,
             where: (tbl) =>
                 tbl.categoryLimitPk.equals(syncLog.pk) &
-                tbl.dateTimeModified.isSmallerThanValue(
-                  syncLog.transactionDateTime ?? DateTime.now(),
-                ),
+                (tbl.dateTimeModified.isNull() |
+                    tbl.dateTimeModified.isSmallerThanValue(
+                      syncLog.transactionDateTime ?? DateTime.now(),
+                    )),
           );
           batch.insert(categoryBudgetLimits, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+              mode: InsertMode.insertOrIgnore);
         } else if (syncLog.updateLogType == UpdateLogType.Transaction) {
           batch.update(
             transactions,
             syncLog.itemToUpdate,
             where: (tbl) =>
                 tbl.transactionPk.equals(syncLog.pk) &
-                tbl.dateTimeModified.isSmallerThanValue(
-                  syncLog.transactionDateTime ?? DateTime.now(),
-                ),
+                (tbl.dateTimeModified.isNull() |
+                    tbl.dateTimeModified.isSmallerThanValue(
+                      syncLog.transactionDateTime ?? DateTime.now(),
+                    )),
           );
           batch.insert(transactions, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+              mode: InsertMode.insertOrIgnore);
         } else if (syncLog.updateLogType ==
             UpdateLogType.TransactionAssociatedTitle) {
           batch.update(
@@ -3759,36 +3764,39 @@ class FinanceDatabase extends _$FinanceDatabase {
             syncLog.itemToUpdate,
             where: (tbl) =>
                 tbl.associatedTitlePk.equals(syncLog.pk) &
-                tbl.dateTimeModified.isSmallerThanValue(
-                  syncLog.transactionDateTime ?? DateTime.now(),
-                ),
+                (tbl.dateTimeModified.isNull() |
+                    tbl.dateTimeModified.isSmallerThanValue(
+                      syncLog.transactionDateTime ?? DateTime.now(),
+                    )),
           );
           batch.insert(associatedTitles, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+              mode: InsertMode.insertOrIgnore);
         } else if (syncLog.updateLogType == UpdateLogType.ScannerTemplate) {
           batch.update(
             scannerTemplates,
             syncLog.itemToUpdate,
             where: (tbl) =>
                 tbl.scannerTemplatePk.equals(syncLog.pk) &
-                tbl.dateTimeModified.isSmallerThanValue(
-                  syncLog.transactionDateTime ?? DateTime.now(),
-                ),
+                (tbl.dateTimeModified.isNull() |
+                    tbl.dateTimeModified.isSmallerThanValue(
+                      syncLog.transactionDateTime ?? DateTime.now(),
+                    )),
           );
           batch.insert(scannerTemplates, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+              mode: InsertMode.insertOrIgnore);
         } else if (syncLog.updateLogType == UpdateLogType.Objective) {
           batch.update(
             objectives,
             syncLog.itemToUpdate,
             where: (tbl) =>
                 tbl.objectivePk.equals(syncLog.pk) &
-                tbl.dateTimeModified.isSmallerThanValue(
-                  syncLog.transactionDateTime ?? DateTime.now(),
-                ),
+                (tbl.dateTimeModified.isNull() |
+                    tbl.dateTimeModified.isSmallerThanValue(
+                      syncLog.transactionDateTime ?? DateTime.now(),
+                    )),
           );
           batch.insert(objectives, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+              mode: InsertMode.insertOrIgnore);
         }
       }
     });

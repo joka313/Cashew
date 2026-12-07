@@ -42,6 +42,13 @@ String getDeviceFromSyncBackupFileName(String? backupFileName) {
   return (backupFileName).replaceAll("sync-", "").split("-")[0];
 }
 
+String getFullClientIdFromSyncBackupFileName(String? backupFileName) {
+  if (backupFileName == null) return "";
+  return backupFileName
+      .replaceFirst("sync-", "")
+      .replaceFirst(".sqlite", "");
+}
+
 String getCurrentDeviceName() {
   return (clientID).split("-")[0];
 }

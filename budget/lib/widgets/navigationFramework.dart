@@ -29,6 +29,7 @@ import 'package:budget/pages/upcomingOverdueTransactionsPage.dart';
 import 'package:budget/pages/walletDetailsPage.dart';
 import 'package:budget/pages/creditDebtTransactionsPage.dart';
 import 'package:budget/struct/currencyFunctions.dart';
+import 'package:budget/struct/cloudflareSync.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/defaultPreferences.dart';
 import 'package:budget/struct/navBarIconsData.dart';
@@ -309,6 +310,19 @@ Future<bool> runAllCloudFunctions(BuildContext context,
   runningCloudFunctions = true;
   errorSigningInDuringCloud = false;
   try {
+    if (isCloudflareSyncConfigured) {
+      loadingIndeterminateKey.currentState?.setVisibility(true);
+      await syncWithCloudflare(context: context);
+      loadingIndeterminateKey.currentState?.setVisibility(true);
+      await getExchangeRates();
+      loadingIndeterminateKey.currentState?.setVisibility(false);
+      Future.delayed(Duration(milliseconds: 2000), () {
+        runningCloudFunctions = false;
+      });
+      errorSigningInDuringCloud = false;
+      return true;
+    }
+
     loadingIndeterminateKey.currentState?.setVisibility(true);
     await runForceSignIn(context);
     await syncData(context);
@@ -353,7 +367,8 @@ Future<bool> runAllCloudFunctions(BuildContext context,
   return true;
 }
 
-class PageNavigationFrameworkState extends State<PageNavigationFramework> {
+class PageNavigationFrameworkState extends State<PageNavigationFramework>
+    with WidgetsBindingObserver {
   final List<Widget> pages = [
     HomePage(key: homePageStateKey), // 0
     TransactionsListPage(key: transactionsListPageStateKey), //1
@@ -405,6 +420,7 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     // Functions to run after entire UI loaded
     Future.delayed(Duration.zero, () async {
@@ -469,6 +485,14 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
       // The watched tables emit once right away, ignore those
       DateTime autoSyncListenStart = DateTime.now();
       database.watchAllForAutoSync().listen((event) {
+        if (isCloudflareSyncConfigured) {
+          if (runningCloudFunctions == false &&
+              DateTime.now().difference(autoSyncListenStart) >
+                  Duration(seconds: 3)) {
+            scheduleCloudflareUpload();
+          }
+          return;
+        }
         // Must be logged in to perform an automatic sync - googleUser != null
         // If we remove this, it will ask the user to login though - but it can be annoying
         // Users can visually see the last time of sync, especially on web where sign-in is not automatic,
@@ -500,6 +524,28 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
     //     },
     //   );
     // });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        isCloudflareSyncConfigured &&
+        entireAppLoaded == true &&
+        runningCloudFunctions == false) {
+      final DateTime now = DateTime.now();
+      if (lastCloudflareResumeSyncAttempt == null ||
+          now.difference(lastCloudflareResumeSyncAttempt!) >
+              const Duration(seconds: 30)) {
+        lastCloudflareResumeSyncAttempt = now;
+        syncWithCloudflare(context: mounted ? context : null);
+      }
+    }
   }
 
   @override

@@ -140,6 +140,12 @@ Future<Map<String, dynamic>> getDefaultPreferences() async {
     // Web: remind to connect Google Drive when not signed in, data is only
     // saved online while signed in
     "webSyncReminder": true,
+    "cloudflareWorkerUrl": "",
+    "cloudflareSyncToken": "",
+    "cloudflareBankWalletPk": "0",
+    "cloudflareBankInboxCursor": "",
+    "lastCloudflareSync": "",
+    "lastBankInboxSync": "",
     "openedStoreRating": false,
     "dismissedStoreRating": false,
     "submittedFeedback": false,

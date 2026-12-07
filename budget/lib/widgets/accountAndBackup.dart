@@ -9,6 +9,7 @@ import 'package:budget/pages/accountsPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/shareBudget.dart';
+import 'package:budget/struct/cloudflareSync.dart';
 import 'package:budget/struct/syncClient.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/button.dart';
@@ -674,6 +675,26 @@ class GoogleAccountLoginButtonState extends State<GoogleAccountLoginButton> {
 
   @override
   Widget build(BuildContext context) {
+    if (isCloudflareSyncConfigured) {
+      final IconData cfIcon = appStateSettings["outlinedIcons"]
+          ? Icons.cloud_done_outlined
+          : Icons.cloud_done_rounded;
+      if (widget.navigationSidebarButton == true) {
+        return NavigationSidebarButton(
+          key: ValueKey("cloudflare_sync"),
+          label: "Cloudflare Sync",
+          icon: cfIcon,
+          onTap: openPage,
+          isSelected: widget.isButtonSelected,
+        );
+      }
+      return SettingsContainerOpenPage(
+        openPage: AccountsPage(),
+        title: widget.forceButtonName ?? "Cloudflare Sync",
+        icon: cfIcon,
+        isOutlined: widget.isOutlinedButton,
+      );
+    }
     if (widget.navigationSidebarButton == true) {
       return AnimatedSwitcher(
         duration: Duration(milliseconds: 600),
