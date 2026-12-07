@@ -19,7 +19,8 @@ import 'package:budget/pages/addButton.dart';
 class HomePageWalletList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    const double borderRadius = 15;
+    const double borderRadius = 18;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     return KeepAliveClientMixin(
       child: Padding(
         padding:
@@ -28,6 +29,15 @@ class HomePageWalletList extends StatelessWidget {
           decoration: BoxDecoration(
             boxShadow: boxShadowCheck(boxShadowGeneral(context)),
             borderRadius: BorderRadiusDirectional.circular(borderRadius),
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadiusDirectional.circular(borderRadius),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withOpacity(0.06)
+                  : Colors.black.withOpacity(0.05),
+              width: 1,
+            ),
           ),
           child: ClipRRect(
             borderRadius: BorderRadiusDirectional.circular(borderRadius),

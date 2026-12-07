@@ -12,6 +12,7 @@ import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:budget/widgets/periodCyclePicker.dart';
 import 'package:budget/widgets/util/keepAliveClientMixin.dart';
 import 'package:budget/widgets/transactionsAmountBox.dart';
+import 'package:budget/widgets/transactionEntry/incomeAmountArrow.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -48,8 +49,13 @@ class HomePageAllSpendingSummary extends StatelessWidget {
                         homePageStateKey.currentState?.refreshState();
                       },
                       label: "expense".tr(),
-                      icon: Icons.arrow_downward_rounded,
-                      iconColor: getColor(context, "expenseAmount"),
+                      customIcon: IncomeOutcomeArrow(
+                        isIncome: false,
+                        color: getColor(context, "expenseAmount"),
+                        iconSize: 22,
+                        width: 16,
+                        height: 16,
+                      ),
                       periodLabel:
                           getLabelOfSelectedCustomPeriod("AllSpendingSummary"),
                       totalWithCountStream:
@@ -81,8 +87,13 @@ class HomePageAllSpendingSummary extends StatelessWidget {
                         homePageStateKey.currentState?.refreshState();
                       },
                       label: "income".tr(),
-                      icon: Icons.arrow_upward_rounded,
-                      iconColor: getColor(context, "incomeAmount"),
+                      customIcon: IncomeOutcomeArrow(
+                        isIncome: true,
+                        color: getColor(context, "incomeAmount"),
+                        iconSize: 22,
+                        width: 16,
+                        height: 16,
+                      ),
                       periodLabel:
                           getLabelOfSelectedCustomPeriod("AllSpendingSummary"),
                       totalWithCountStream:

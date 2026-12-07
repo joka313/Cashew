@@ -27,6 +27,7 @@ class TransactionsAmountBox extends StatelessWidget {
     this.getTextColor,
     this.currencyKey,
     this.icon,
+    this.customIcon,
     this.iconColor,
     this.iconInBadge = false,
     this.periodLabel,
@@ -44,32 +45,34 @@ class TransactionsAmountBox extends StatelessWidget {
   final String? currencyKey;
   final Function(double)? getTextColor;
   final IconData? icon;
+  final Widget? customIcon;
   final Color? iconColor;
   final bool iconInBadge;
   final String? periodLabel;
   final bool isHorizontal;
 
   Widget _buildIcon(BuildContext context) {
+    if (customIcon != null) return customIcon!;
     if (icon == null) return const SizedBox.shrink();
     final Color resolvedIconColor = iconColor ?? textColor;
     if (iconInBadge) {
       return Container(
-        width: 20,
-        height: 20,
+        width: 22,
+        height: 22,
         decoration: BoxDecoration(
           color: resolvedIconColor.withOpacity(0.18),
           borderRadius: BorderRadiusDirectional.circular(6),
         ),
         child: Icon(
           icon,
-          size: 13,
+          size: 15,
           color: resolvedIconColor,
         ),
       );
     }
     return Icon(
       icon,
-      size: 15,
+      size: 20,
       color: resolvedIconColor,
     );
   }
@@ -80,8 +83,9 @@ class TransactionsAmountBox extends StatelessWidget {
     final Color cardBorder = isDark
         ? Colors.white.withOpacity(0.06)
         : Colors.black.withOpacity(0.05);
+    final Color metaColor = getColor(context, "black").withOpacity(0.48);
     final bool useModernLayout =
-        icon != null || periodLabel != null || isHorizontal;
+        icon != null || customIcon != null || periodLabel != null || isHorizontal;
 
     return Container(
       decoration: BoxDecoration(
@@ -109,8 +113,8 @@ class TransactionsAmountBox extends StatelessWidget {
               ),
               child: Padding(
                 padding: EdgeInsetsDirectional.symmetric(
-                  horizontal: useModernLayout ? 14 : 15,
-                  vertical: useModernLayout ? 13 : 17,
+                  horizontal: useModernLayout ? 16 : 15,
+                  vertical: useModernLayout ? 15 : 17,
                 ),
                 child: useModernLayout
                     ? DoubleTotalWithCountStreamBuilder(
@@ -143,9 +147,9 @@ class TransactionsAmountBox extends StatelessWidget {
                                 fontWeight: FontWeight.bold,
                                 textAlign: TextAlign.end,
                                 autoSizeText: true,
-                                fontSize: 20,
-                                maxFontSize: 20,
-                                minFontSize: 11,
+                                fontSize: 22,
+                                maxFontSize: 22,
+                                minFontSize: 12,
                                 maxLines: 1,
                               );
                             },
@@ -157,13 +161,13 @@ class TransactionsAmountBox extends StatelessWidget {
                               children: [
                                 Row(
                                   children: [
-                                    if (icon != null) ...[
+                                    if (icon != null || customIcon != null) ...[
                                       _buildIcon(context),
-                                      const SizedBox(width: 6),
+                                      const SizedBox(width: 8),
                                     ],
                                     TextFont(
                                       text: label,
-                                      fontSize: 15,
+                                      fontSize: 17.5,
                                       fontWeight: FontWeight.bold,
                                       maxLines: 1,
                                     ),
@@ -177,7 +181,7 @@ class TransactionsAmountBox extends StatelessWidget {
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 12),
                                 Row(
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
@@ -192,8 +196,8 @@ class TransactionsAmountBox extends StatelessWidget {
                                               : "transactions"
                                                   .tr()
                                                   .toLowerCase()),
-                                      fontSize: 12,
-                                      textColor: getColor(context, "textLight"),
+                                      fontSize: 13,
+                                      textColor: metaColor,
                                     ),
                                     if (periodLabel != null &&
                                         periodLabel!.isNotEmpty)
@@ -201,10 +205,9 @@ class TransactionsAmountBox extends StatelessWidget {
                                         child: TextFont(
                                           maxLines: 1,
                                           text: periodLabel!,
-                                          fontSize: 12,
+                                          fontSize: 13,
                                           textAlign: TextAlign.end,
-                                          textColor:
-                                              getColor(context, "textLight"),
+                                          textColor: metaColor,
                                         ),
                                       ),
                                   ],
@@ -219,26 +222,29 @@ class TransactionsAmountBox extends StatelessWidget {
                             children: [
                               Row(
                                 children: [
-                                  if (icon != null) ...[
+                                  if (icon != null || customIcon != null) ...[
                                     _buildIcon(context),
-                                    const SizedBox(width: 6),
+                                    const SizedBox(width: 7),
                                   ],
                                   Expanded(
                                     child: TextFont(
                                       text: label,
-                                      fontSize: 14,
+                                      fontSize: 17.5,
+                                      maxFontSize: 17.5,
+                                      minFontSize: 13,
+                                      autoSizeText: true,
                                       fontWeight: FontWeight.bold,
                                       maxLines: 1,
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 11),
                               Align(
                                 alignment: AlignmentDirectional.centerEnd,
                                 child: amountWidget,
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 10),
                               Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
@@ -246,8 +252,8 @@ class TransactionsAmountBox extends StatelessWidget {
                                   TextFont(
                                     maxLines: 1,
                                     text: "×$totalCount",
-                                    fontSize: 12,
-                                    textColor: getColor(context, "textLight"),
+                                    fontSize: 13,
+                                    textColor: metaColor,
                                   ),
                                   if (periodLabel != null &&
                                       periodLabel!.isNotEmpty)
@@ -255,10 +261,9 @@ class TransactionsAmountBox extends StatelessWidget {
                                       child: TextFont(
                                         maxLines: 1,
                                         text: periodLabel!,
-                                        fontSize: 12,
+                                        fontSize: 13,
                                         textAlign: TextAlign.end,
-                                        textColor:
-                                            getColor(context, "textLight"),
+                                        textColor: metaColor,
                                       ),
                                     ),
                                 ],

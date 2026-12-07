@@ -1,5 +1,6 @@
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
+import 'package:budget/functions.dart';
 import 'package:budget/pages/creditDebtTransactionsPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
@@ -28,9 +29,8 @@ class HomePageCreditDebts extends StatelessWidget {
             Expanded(
               child: TransactionsAmountBox(
                 label: "lent".tr(),
-                icon: Icons.north_east_rounded,
+                icon: getTransactionTypeIcon(TransactionSpecialType.credit),
                 iconColor: getColor(context, "unPaidUpcoming"),
-                iconInBadge: true,
                 periodLabel: getLabelOfSelectedCustomPeriod("CreditDebts"),
                 absolute: false,
                 invertSign: true,
@@ -61,9 +61,8 @@ class HomePageCreditDebts extends StatelessWidget {
             Expanded(
               child: TransactionsAmountBox(
                 label: "borrowed".tr(),
-                icon: Icons.south_west_rounded,
+                icon: getTransactionTypeIcon(TransactionSpecialType.debt),
                 iconColor: getColor(context, "unPaidOverdue"),
-                iconInBadge: true,
                 periodLabel: getLabelOfSelectedCustomPeriod("CreditDebts"),
                 absolute: false,
                 totalWithCountStream: database.watchTotalWithCountOfCreditDebt(

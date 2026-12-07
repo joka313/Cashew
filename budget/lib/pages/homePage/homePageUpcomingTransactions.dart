@@ -1,5 +1,6 @@
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
+import 'package:budget/functions.dart';
 import 'package:budget/pages/upcomingOverdueTransactionsPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
@@ -36,6 +37,10 @@ class HomePageUpcomingTransactions extends StatelessWidget {
                   openPage:
                       UpcomingOverdueTransactions(overdueTransactions: false),
                   label: "upcoming".tr(),
+                  icon: getTransactionTypeIcon(TransactionSpecialType.upcoming),
+                  iconColor: getColor(context, "unPaidUpcoming"),
+                  periodLabel:
+                      getLabelOfSelectedCustomPeriod("OverdueUpcoming"),
                   absolute: false,
                   totalWithCountStream:
                       database.watchTotalWithCountOfUpcomingOverdue(
@@ -60,6 +65,12 @@ class HomePageUpcomingTransactions extends StatelessWidget {
                   openPage:
                       UpcomingOverdueTransactions(overdueTransactions: true),
                   label: "overdue".tr(),
+                  icon: appStateSettings["outlinedIcons"]
+                      ? Icons.event_busy_outlined
+                      : Icons.event_busy_rounded,
+                  iconColor: getColor(context, "unPaidOverdue"),
+                  periodLabel:
+                      getLabelOfSelectedCustomPeriod("OverdueUpcoming"),
                   absolute: false,
                   totalWithCountStream:
                       database.watchTotalWithCountOfUpcomingOverdue(

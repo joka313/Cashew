@@ -51,7 +51,7 @@ class WalletEntry extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadiusDirectional.circular(18),
                 border: Border.all(
-                  width: selected ? 1.5 : 1,
+                  width: selected ? 1.8 : 1,
                   color: selected
                       ? HexColor(walletWithDetails.wallet.colour,
                               defaultColor:
@@ -63,52 +63,58 @@ class WalletEntry extends StatelessWidget {
               duration: Duration(milliseconds: 450),
               child: Padding(
                 padding: const EdgeInsetsDirectional.symmetric(
-                    horizontal: 15, vertical: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
+                    horizontal: 18, vertical: 13),
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
+                    PositionedDirectional(
+                      end: -9,
+                      top: -4,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadiusDirectional.circular(100),
+                          color: HexColor(walletWithDetails.wallet.colour,
+                                  defaultColor:
+                                      Theme.of(context).colorScheme.primary)
+                              .withOpacity(0.85),
+                        ),
+                        width: 18,
+                        height: 18,
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Expanded(
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 24),
                           child: TextFont(
                             text: walletWithDetails.wallet.name,
                             fontWeight: FontWeight.bold,
-                            fontSize: 15,
+                            fontSize: 18,
                             maxLines: 1,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadiusDirectional.circular(100),
-                            color: HexColor(walletWithDetails.wallet.colour,
-                                    defaultColor:
-                                        Theme.of(context).colorScheme.primary)
-                                .withOpacity(0.8),
-                          ),
-                          width: 13,
-                          height: 13,
+                        const SizedBox(height: 3),
+                        AmountAccount(
+                          walletWithDetails: walletWithDetails,
+                          textAlign: TextAlign.start,
+                          fontSize: 17,
+                        ),
+                        const SizedBox(height: 2),
+                        TextFont(
+                          textAlign: TextAlign.start,
+                          text: walletWithDetails.numberTransactions
+                                  .toString() +
+                              " " +
+                              (walletWithDetails.numberTransactions == 1
+                                  ? "transaction".tr().toLowerCase()
+                                  : "transactions".tr().toLowerCase()),
+                          fontSize: 13.5,
+                          textColor:
+                              getColor(context, "black").withOpacity(0.55),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 4),
-                    AmountAccount(
-                      walletWithDetails: walletWithDetails,
-                      textAlign: TextAlign.start,
-                      fontSize: 15,
-                    ),
-                    const SizedBox(height: 2),
-                    TextFont(
-                      textAlign: TextAlign.start,
-                      text: walletWithDetails.numberTransactions.toString() +
-                          " " +
-                          (walletWithDetails.numberTransactions == 1
-                              ? "transaction".tr().toLowerCase()
-                              : "transactions".tr().toLowerCase()),
-                      fontSize: 12,
-                      textColor: getColor(context, "textLight"),
                     ),
                   ],
                 ),
