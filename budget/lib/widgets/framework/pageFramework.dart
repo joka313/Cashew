@@ -453,6 +453,12 @@ class PageFrameworkState extends State<PageFramework>
         )
     ];
 
+    final bool isBehindBottomNav =
+        !Navigator.of(context).canPop() && !getIsFullScreen(context);
+    final double resolvedBottomPadding = isBehindBottomNav
+        ? getHeightNavigationSidebar(context) + 76
+        : MediaQuery.paddingOf(context).bottom + 15;
+
     List<Widget> listWidgets = [
       widget.listWidgets != null
           ? SliverPadding(
@@ -462,15 +468,14 @@ class PageFrameworkState extends State<PageFramework>
                 delegate: SliverChildListDelegate([
                   ...widget.listWidgets!,
                   widget.bottomPadding
-                      ? SizedBox(
-                          height: MediaQuery.paddingOf(context).bottom + 15)
+                      ? SizedBox(height: resolvedBottomPadding)
                       : SizedBox.shrink(),
                 ]),
               ),
             )
           : SliverToBoxAdapter(
               child: widget.bottomPadding
-                  ? SizedBox(height: MediaQuery.paddingOf(context).bottom + 15)
+                  ? SizedBox(height: resolvedBottomPadding)
                   : SizedBox.shrink(),
             ),
     ];
@@ -719,27 +724,47 @@ class PageFrameworkState extends State<PageFramework>
 
     Widget child;
     if (widget.floatingActionButton != null) {
+      final bool isPhone = !getIsFullScreen(context);
+      final double fabBottomInset = isBehindBottomNav
+          ? getHeightNavigationSidebar(context) + 12
+          : getBottomInsetOfFAB(context);
       child = Stack(
         children: [
           dragDownToDismissScaffold ?? scaffold,
           Align(
-            alignment: AlignmentDirectional.bottomEnd,
+            alignment: isPhone
+                ? AlignmentDirectional.bottomStart
+                : AlignmentDirectional.bottomEnd,
             child: Padding(
               padding: EdgeInsetsDirectional.only(
-                  bottom: getBottomInsetOfFAB(context), end: 15, start: 15),
+                bottom: fabBottomInset,
+                start: isPhone ? 16 : 15,
+                end: isPhone ? 16 : 15,
+              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  widget.scrollToBottomButton && widget.scrollToTopButton
-                      ? scrollToTopBottomButton
-                      : SizedBox.shrink(),
-                  !widget.scrollToBottomButton && widget.scrollToTopButton
-                      ? scrollToTopButton
-                      : SizedBox.shrink(),
-                  widget.floatingActionButton ?? Container(),
-                ],
+                mainAxisAlignment:
+                    isPhone ? MainAxisAlignment.start : MainAxisAlignment.end,
+                children: isPhone
+                    ? [
+                        widget.floatingActionButton ?? Container(),
+                        widget.scrollToBottomButton && widget.scrollToTopButton
+                            ? scrollToTopBottomButton
+                            : SizedBox.shrink(),
+                        !widget.scrollToBottomButton && widget.scrollToTopButton
+                            ? scrollToTopButton
+                            : SizedBox.shrink(),
+                      ]
+                    : [
+                        widget.scrollToBottomButton && widget.scrollToTopButton
+                            ? scrollToTopBottomButton
+                            : SizedBox.shrink(),
+                        !widget.scrollToBottomButton && widget.scrollToTopButton
+                            ? scrollToTopButton
+                            : SizedBox.shrink(),
+                        widget.floatingActionButton ?? Container(),
+                      ],
               ),
             ),
           ),

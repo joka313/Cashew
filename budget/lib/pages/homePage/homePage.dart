@@ -401,10 +401,13 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                     SizedBox(
                       height: enableDoubleColumn(context) == true
                           ? 40
-                          : areAllDisabledAfterTransactionsList(
-                                  homePageSections)
-                              ? 25
-                              : 73,
+                          : (areAllDisabledAfterTransactionsList(
+                                      homePageSections)
+                                  ? 25
+                                  : 73) +
+                              (getIsFullScreen(context)
+                                  ? 0
+                                  : getHeightNavigationSidebar(context)),
                     ),
                     // Wipe all remaining pixels off - sometimes graphics artifacts are left behind
                     Container(

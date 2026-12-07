@@ -27,17 +27,20 @@ class AddFAB extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isPhone = getIsFullScreen(context) == false;
     return FAB(
-      colorIcon: colorIcon,
-      color: color,
+      colorIcon: colorIcon ??
+          (isPhone ? Theme.of(context).colorScheme.onSecondaryContainer : null),
+      color: color ??
+          (isPhone ? Theme.of(context).colorScheme.secondaryContainer : null),
       tooltip: tooltip,
       iconData: appStateSettings["outlinedIcons"]
           ? Icons.add_outlined
           : Icons.add_rounded,
       openPage: openPage,
       onTap: onTap,
-      fabSize: getIsFullScreen(context) == false ? 60 : 70,
-      borderRadius: getIsFullScreen(context) == false ? 18 : 22,
+      fabSize: isPhone ? 56 : 70,
+      borderRadius: isPhone ? 16 : 22,
       onLongPress: () {
         openBottomSheet(
           context,
