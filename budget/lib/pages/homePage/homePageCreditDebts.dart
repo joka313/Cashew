@@ -28,6 +28,10 @@ class HomePageCreditDebts extends StatelessWidget {
             Expanded(
               child: TransactionsAmountBox(
                 label: "lent".tr(),
+                icon: Icons.north_east_rounded,
+                iconColor: getColor(context, "unPaidUpcoming"),
+                iconInBadge: true,
+                periodLabel: getLabelOfSelectedCustomPeriod("CreditDebts"),
                 absolute: false,
                 invertSign: true,
                 totalWithCountStream: database.watchTotalWithCountOfCreditDebt(
@@ -57,6 +61,10 @@ class HomePageCreditDebts extends StatelessWidget {
             Expanded(
               child: TransactionsAmountBox(
                 label: "borrowed".tr(),
+                icon: Icons.south_west_rounded,
+                iconColor: getColor(context, "unPaidOverdue"),
+                iconInBadge: true,
+                periodLabel: getLabelOfSelectedCustomPeriod("CreditDebts"),
                 absolute: false,
                 totalWithCountStream: database.watchTotalWithCountOfCreditDebt(
                   allWallets: Provider.of<AllWallets>(context),

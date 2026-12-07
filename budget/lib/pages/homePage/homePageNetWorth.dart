@@ -51,29 +51,27 @@ class HomePageNetWorth extends StatelessWidget {
                           homePageStateKey.currentState?.refreshState();
                         },
                         label: "net-worth".tr(),
-                        getTextColor: appStateSettings["netTotalsColorful"] !=
-                                true
-                            ? null
-                            : (double amount) {
-                                double? roundedWalletWithTotal =
-                                    (double.tryParse(absoluteZero(amount)
-                                        .toStringAsFixed(
-                                            Provider.of<AllWallets>(context)
-                                                    .indexedByPk[
-                                                        appStateSettings[
-                                                            "selectedWalletPk"]]
-                                                    ?.decimals ??
-                                                2)));
-                                return appStateSettings["netTotalsColorful"] ==
-                                        true
-                                    ? (roundedWalletWithTotal == 0
-                                        ? getColor(context, "black")
-                                        : amount > 0
-                                            ? getColor(context, "incomeAmount")
-                                            : getColor(
-                                                context, "expenseAmount"))
-                                    : getColor(context, "black");
-                              },
+                        isHorizontal: true,
+                        icon: Icons.trending_up_rounded,
+                        iconColor: getColor(context, "incomeAmount"),
+                        periodLabel:
+                            getLabelOfSelectedCustomPeriod("NetWorth"),
+                        getTextColor: (double amount) {
+                          double? roundedWalletWithTotal =
+                              (double.tryParse(absoluteZero(amount)
+                                  .toStringAsFixed(
+                                      Provider.of<AllWallets>(context)
+                                              .indexedByPk[appStateSettings[
+                                                  "selectedWalletPk"]]
+                                              ?.decimals ??
+                                          2)));
+                          if (roundedWalletWithTotal == 0) {
+                            return getColor(context, "black");
+                          }
+                          return amount > 0
+                              ? getColor(context, "incomeAmount")
+                              : getColor(context, "expenseAmount");
+                        },
                         absolute: false,
                         currencyKey: Provider.of<AllWallets>(context)
                             .indexedByPk[appStateSettings["selectedWalletPk"]]

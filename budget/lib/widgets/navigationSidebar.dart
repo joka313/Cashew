@@ -40,11 +40,8 @@ double getHeightNavigationSidebar(context) {
     // No navbar in full screen
     return 0;
   } else {
-    if (getPlatform() == PlatformOS.isIOS) {
-      return 70 + MediaQuery.viewPaddingOf(context).bottom;
-    } else {
-      return 80 + MediaQuery.viewPaddingOf(context).bottom;
-    }
+    final double bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    return 76 + (bottomInset > 12 ? bottomInset : 12);
   }
 }
 

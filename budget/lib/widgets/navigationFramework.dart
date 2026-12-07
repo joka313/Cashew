@@ -502,7 +502,7 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework>
                   ? Duration.zero
                   : Duration(milliseconds: 300),
         ),
-        extendBody: false,
+        extendBody: true,
         bottomNavigationBar: BottomNavBar(
           currentNavigationStackedIndex: currentPage,
           onChanged: (index) {
@@ -511,24 +511,32 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework>
         ),
       ),
       Align(
-        alignment: AlignmentDirectional.bottomEnd,
+        alignment: getIsFullScreen(context)
+            ? AlignmentDirectional.bottomEnd
+            : AlignmentDirectional.bottomStart,
         child: Padding(
           padding: EdgeInsetsDirectional.only(
-            bottom: getHeightNavigationSidebar(context) + 15,
-            end: 15,
+            bottom: getIsFullScreen(context)
+                ? 15
+                : getHeightNavigationSidebar(context) + 12,
+            start: getIsFullScreen(context) ? 0 : 16,
+            end: getIsFullScreen(context) ? 15 : 0,
           ),
           child: AnimateFAB(
             key: ValueKey(1),
             fab: AddFAB(
               tooltip: "add-transaction".tr(),
+              color: getIsFullScreen(context)
+                  ? null
+                  : Theme.of(context).colorScheme.secondaryContainer,
+              colorIcon: getIsFullScreen(context)
+                  ? null
+                  : Theme.of(context).colorScheme.onSecondaryContainer,
               openPage: AddTransactionPage(
                 routesToPopAfterDelete: RoutesToPopAfterDelete.None,
               ),
             ),
-            // On phones the add button is in the Home and Transactions
-            // headers instead, keeping the screen clear
-            condition:
-                getIsFullScreen(context) && [0, 1, 2, 14].contains(currentPage),
+            condition: [0, 1, 2, 14].contains(currentPage),
           ),
         ),
       ),

@@ -278,26 +278,6 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            // Replaces the floating add button on phones
-                            IconButton(
-                              padding: EdgeInsetsDirectional.all(15),
-                              tooltip: "add-transaction".tr(),
-                              onPressed: () {
-                                pushRoute(
-                                  context,
-                                  AddTransactionPage(
-                                    routesToPopAfterDelete:
-                                        RoutesToPopAfterDelete.None,
-                                  ),
-                                );
-                              },
-                              icon: Icon(
-                                appStateSettings["outlinedIcons"]
-                                    ? Icons.add_outlined
-                                    : Icons.add_rounded,
-                                size: 28,
-                              ),
-                            ),
                             Tooltip(
                               message: "edit-home".tr(),
                               child: IconButton(

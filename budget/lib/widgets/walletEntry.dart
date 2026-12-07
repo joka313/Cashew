@@ -29,86 +29,86 @@ class WalletEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color unselectedBorder = isDark
+        ? Colors.white.withOpacity(0.07)
+        : Colors.black.withOpacity(0.05);
     return Container(
       padding: const EdgeInsetsDirectional.only(start: 6, end: 6),
       decoration: BoxDecoration(
-        borderRadius: BorderRadiusDirectional.circular(15),
+        borderRadius: BorderRadiusDirectional.circular(18),
         boxShadow: boxShadowCheck(boxShadowGeneral(context)),
       ),
       child: OpenContainerNavigation(
-        borderRadius: 15,
+        borderRadius: 18,
         openPage: WatchedWalletDetailsPage(
             walletPk: walletWithDetails.wallet.walletPk),
         button: (openContainer) {
           return Tappable(
             color: getColor(context, "lightDarkAccentHeavyLight"),
-            borderRadius: 14,
+            borderRadius: 18,
             child: AnimatedContainer(
               decoration: BoxDecoration(
-                borderRadius: BorderRadiusDirectional.circular(15),
+                borderRadius: BorderRadiusDirectional.circular(18),
                 border: Border.all(
-                  width: 2,
+                  width: selected ? 1.5 : 1,
                   color: selected
                       ? HexColor(walletWithDetails.wallet.colour,
                               defaultColor:
                                   Theme.of(context).colorScheme.primary)
-                          .withOpacity(0.7)
-                      : Colors.transparent,
+                          .withOpacity(0.75)
+                      : unselectedBorder,
                 ),
               ),
               duration: Duration(milliseconds: 450),
               child: Padding(
                 padding: const EdgeInsetsDirectional.symmetric(
-                    horizontal: 18, vertical: 13),
-                child: Stack(
-                  clipBehavior: Clip.none,
+                    horizontal: 15, vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    PositionedDirectional(
-                      end: -11,
-                      top: -5,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadiusDirectional.circular(100),
-                          color: HexColor(walletWithDetails.wallet.colour,
-                                  defaultColor:
-                                      Theme.of(context).colorScheme.primary)
-                              .withOpacity(0.7),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: TextFont(
+                            text: walletWithDetails.wallet.name,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                            maxLines: 1,
+                          ),
                         ),
-                        width: 20,
-                        height: 20,
-                      ),
+                        const SizedBox(width: 8),
+                        Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadiusDirectional.circular(100),
+                            color: HexColor(walletWithDetails.wallet.colour,
+                                    defaultColor:
+                                        Theme.of(context).colorScheme.primary)
+                                .withOpacity(0.8),
+                          ),
+                          width: 13,
+                          height: 13,
+                        ),
+                      ],
                     ),
-                    Container(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(end: 17),
-                            child: TextFont(
-                              text: walletWithDetails.wallet.name,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          AmountAccount(
-                            walletWithDetails: walletWithDetails,
-                            textAlign: TextAlign.start,
-                            fontSize: 17,
-                          ),
-                          TextFont(
-                            textAlign: TextAlign.start,
-                            text: walletWithDetails.numberTransactions
-                                    .toString() +
-                                " " +
-                                (walletWithDetails.numberTransactions == 1
-                                    ? "transaction".tr().toLowerCase()
-                                    : "transactions".tr().toLowerCase()),
-                            fontSize: 14,
-                            textColor:
-                                getColor(context, "black").withOpacity(0.65),
-                          ),
-                        ],
-                      ),
+                    const SizedBox(height: 4),
+                    AmountAccount(
+                      walletWithDetails: walletWithDetails,
+                      textAlign: TextAlign.start,
+                      fontSize: 15,
+                    ),
+                    const SizedBox(height: 2),
+                    TextFont(
+                      textAlign: TextAlign.start,
+                      text: walletWithDetails.numberTransactions.toString() +
+                          " " +
+                          (walletWithDetails.numberTransactions == 1
+                              ? "transaction".tr().toLowerCase()
+                              : "transactions".tr().toLowerCase()),
+                      fontSize: 12,
+                      textColor: getColor(context, "textLight"),
                     ),
                   ],
                 ),

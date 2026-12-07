@@ -9,6 +9,7 @@ import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/widgets/navigationFramework.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
+import 'package:budget/widgets/periodCyclePicker.dart';
 import 'package:budget/widgets/util/keepAliveClientMixin.dart';
 import 'package:budget/widgets/transactionsAmountBox.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -47,6 +48,10 @@ class HomePageAllSpendingSummary extends StatelessWidget {
                         homePageStateKey.currentState?.refreshState();
                       },
                       label: "expense".tr(),
+                      icon: Icons.arrow_downward_rounded,
+                      iconColor: getColor(context, "expenseAmount"),
+                      periodLabel:
+                          getLabelOfSelectedCustomPeriod("AllSpendingSummary"),
                       totalWithCountStream:
                           database.watchTotalWithCountOfWallet(
                         isIncome: false,
@@ -76,6 +81,10 @@ class HomePageAllSpendingSummary extends StatelessWidget {
                         homePageStateKey.currentState?.refreshState();
                       },
                       label: "income".tr(),
+                      icon: Icons.arrow_upward_rounded,
+                      iconColor: getColor(context, "incomeAmount"),
+                      periodLabel:
+                          getLabelOfSelectedCustomPeriod("AllSpendingSummary"),
                       totalWithCountStream:
                           database.watchTotalWithCountOfWallet(
                         isIncome: true,
