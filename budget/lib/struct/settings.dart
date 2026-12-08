@@ -35,12 +35,25 @@ Future<bool> initializeSettings() async {
   Map<String, dynamic> userSettings = await getUserSettings();
   if (userSettings["databaseJustImported"] == true) {
     isDatabaseImportedOnThisSession = true;
+    const List<String> cloudflareKeys = [
+      "cloudflareWorkerUrl",
+      "cloudflareSyncToken",
+      "cloudflareBankWalletPk",
+      "cloudflareBankInboxCursor",
+      "lastCloudflareSync",
+      "lastBankInboxSync",
+    ];
+    final Map<String, dynamic> preservedCloudflare = {};
+    for (final String key in cloudflareKeys) {
+      final dynamic val = userSettings[key];
+      if (val != null && val.toString().trim().isNotEmpty) {
+        preservedCloudflare[key] = val;
+      }
+    }
     try {
       print("Settings were loaded from backup, trying to restore");
       String storedSettings = (await database.getSettings()).settingsJSON;
-      await sharedPreferences.setString('userSettings', storedSettings);
-      print(storedSettings);
-      userSettings = json.decode(storedSettings);
+      userSettings = Map<String, dynamic>.from(json.decode(storedSettings));
       //we need to load any defaults to migrate if on an older version backup restores
       //Set to defaults if a new setting is added, but no entry saved
       Map<String, dynamic> userPreferencesDefault =
@@ -51,9 +64,12 @@ Future<bool> initializeSettings() async {
           userSettings[key] = userPreferencesDefault[key];
         }
       });
+      userSettings.addAll(preservedCloudflare);
       // Always reset the language/locale when restoring a backup
       userSettings["locale"] = "System";
       userSettings["databaseJustImported"] = false;
+      await sharedPreferences.setString(
+          'userSettings', json.encode(userSettings));
       print("Settings were restored");
     } catch (e) {
       print("Error restoring imported settings " + e.toString());
@@ -324,6 +340,12 @@ Future<void> resetLanguageToSystem(BuildContext context) async {
 Future backupSettings() async {
   String userSettings = sharedPreferences.getString('userSettings') ?? "";
   if (userSettings == "") throw ("No settings stored");
+  try {
+    final Map<String, dynamic> decoded =
+        Map<String, dynamic>.from(json.decode(userSettings));
+    decoded.remove("cloudflareSyncToken");
+    userSettings = json.encode(decoded);
+  } catch (_) {}
   await database.createOrUpdateSettings(
     AppSetting(
       settingsPk: 0,
