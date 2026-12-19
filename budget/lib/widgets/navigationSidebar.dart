@@ -336,6 +336,13 @@ class NavigationSidebarState extends State<NavigationSidebar> {
 class SidebarClock extends StatelessWidget {
   const SidebarClock({super.key});
 
+  // Every line of the clock is shrunk to fit the sidebar width instead of being
+  // cut off with "..." or faded out (a wide time such as "10:35 AM" used to lose
+  // its digits when the sidebar was narrow).
+  Widget _fitToWidth(Widget child) {
+    return FittedBox(fit: BoxFit.scaleDown, child: child);
+  }
+
   @override
   Widget build(BuildContext context) {
     return appStateSettings["expandedNavigationSidebar"]
@@ -354,25 +361,27 @@ class SidebarClock extends StatelessWidget {
                     children: [
                       isSetting24HourFormat() ??
                               isSystem24HourFormat(context) == true
-                          ? TextFont(
-                              textColor: getColor(context, "black"),
-                              fontSize: 48,
-                              fontWeight: FontWeight.bold,
-                              // Remove any am/pm indication by substring
-                              // Add extra spaces so substring never fails
-                              text: (getWordedTime(null, now) + "      ")
-                                  .substring(0, 5)
-                                  .trim(),
-                              maxLines: 1,
-                              overflow: TextOverflow.fade,
-                              softWrap: false,
+                          ? _fitToWidth(
+                              TextFont(
+                                textColor: getColor(context, "black"),
+                                fontSize: 48,
+                                fontWeight: FontWeight.bold,
+                                // Remove any am/pm indication by substring
+                                // Add extra spaces so substring never fails
+                                text: (getWordedTime(null, now) + "      ")
+                                    .substring(0, 5)
+                                    .trim(),
+                                maxLines: 1,
+                                softWrap: false,
+                              ),
                             )
-                          : Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Flexible(
-                                  child: TextFont(
+                          : _fitToWidth(
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  TextFont(
                                     textColor: getColor(context, "black"),
                                     fontSize: 45,
                                     fontWeight: FontWeight.bold,
@@ -381,12 +390,9 @@ class SidebarClock extends StatelessWidget {
                                         .substring(0, 5)
                                         .trim(),
                                     maxLines: 1,
-                                    overflow: TextOverflow.fade,
                                     softWrap: false,
                                   ),
-                                ),
-                                Flexible(
-                                  child: Padding(
+                                  Padding(
                                     padding: const EdgeInsetsDirectional.only(
                                         bottom: 4.4, start: 7),
                                     child: TextFont(
@@ -395,32 +401,35 @@ class SidebarClock extends StatelessWidget {
                                       fontWeight: FontWeight.bold,
                                       text: getMeridiemString(now),
                                       maxLines: 1,
-                                      overflow: TextOverflow.fade,
                                       softWrap: false,
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                      TextFont(
-                        textColor: getColor(context, "black").withOpacity(0.5),
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        text: DateFormat('EEEE', context.locale.toString())
-                            .format(now),
-                        maxLines: 1,
-                        overflow: TextOverflow.fade,
-                        softWrap: false,
+                      _fitToWidth(
+                        TextFont(
+                          textColor:
+                              getColor(context, "black").withOpacity(0.5),
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          text: DateFormat('EEEE', context.locale.toString())
+                              .format(now),
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
                       ),
                       SizedBox(height: 5),
-                      TextFont(
-                        textColor: getColor(context, "black").withOpacity(0.5),
-                        fontSize: 18,
-                        text: DateFormat.yMMMMd(context.locale.toString())
-                            .format(now),
-                        maxLines: 1,
-                        overflow: TextOverflow.fade,
-                        softWrap: false,
+                      _fitToWidth(
+                        TextFont(
+                          textColor:
+                              getColor(context, "black").withOpacity(0.5),
+                          fontSize: 18,
+                          text: DateFormat.yMMMMd(context.locale.toString())
+                              .format(now),
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
                       ),
                     ],
                   );
