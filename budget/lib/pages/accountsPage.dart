@@ -5,6 +5,7 @@ import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/main.dart';
 import 'package:budget/pages/addTransactionPage.dart';
+import 'package:budget/struct/bankNotificationBridge.dart';
 import 'package:budget/struct/cloudflareSync.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
@@ -45,6 +46,13 @@ class AccountsPageState extends State<AccountsPage> {
   bool cloudflareBusy = false;
   bool showLegacyGoogleDrive = false;
   bool loadingSnapshots = false;
+  bool notifAccessGranted = false;
+  bool postNotifGranted = false;
+  bool telegramAlertsEnabled = false;
+  bool telegramSettingLoaded = false;
+  bool telegramSettingBusy = false;
+  bool showNotifLogs = false;
+  List<Map<String, String>> notifLogs = [];
   List<CloudflareSnapshotInfo> snapshots = [];
   List<TransactionWallet> wallets = [];
 
@@ -75,14 +83,38 @@ class AccountsPageState extends State<AccountsPage> {
     super.dispose();
   }
 
+  Future<void> _refreshNativeNotificationState() async {
+    if (!BankNotificationBridge.isSupported) return;
+    final bool access =
+        await BankNotificationBridge.instance.isNotificationAccessGranted();
+    final bool post =
+        await BankNotificationBridge.instance.isPostNotificationGranted();
+    final List<Map<String, String>> logs =
+        await BankNotificationBridge.instance.getRecentNotificationLogs();
+    if (!mounted) return;
+    setState(() {
+      notifAccessGranted = access;
+      postNotifGranted = post;
+      notifLogs = logs;
+    });
+  }
+
   Future<void> _loadLocalAndRemoteState() async {
     final List<TransactionWallet> loadedWallets = await database.getAllWallets();
     if (!mounted) return;
     setState(() {
       wallets = loadedWallets;
     });
+    await _refreshNativeNotificationState();
     if (isCloudflareSyncConfigured) {
       await _refreshSnapshots();
+      final bool? tgEnabled = await fetchCloudflareWorkerTelegramEnabled();
+      if (mounted && tgEnabled != null) {
+        setState(() {
+          telegramAlertsEnabled = tgEnabled;
+          telegramSettingLoaded = true;
+        });
+      }
     }
   }
 
@@ -116,6 +148,21 @@ class AccountsPageState extends State<AccountsPage> {
     }
     if (wallets.isNotEmpty) return wallets.first.name;
     return "Tài khoản mặc định";
+  }
+
+  String _selectedVpBankWalletName() {
+    final String targetPk =
+        (appStateSettings["cloudflareVpBankWalletPk"] ?? "").toString();
+    for (final TransactionWallet w in wallets) {
+      if (w.walletPk == targetPk) return w.name;
+    }
+    for (final TransactionWallet w in wallets) {
+      if (w.name.toLowerCase().contains("vpbank") ||
+          w.name.toLowerCase().contains("vpb")) {
+        return "${w.name} (tự động nhận diện)";
+      }
+    }
+    return "Dùng chung ví MBBank / mặc định";
   }
 
   String _formatDateLabel(String raw) {
@@ -227,6 +274,414 @@ class AccountsPageState extends State<AccountsPage> {
                 },
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickVpBankWallet() async {
+    if (wallets.isEmpty) return;
+    await openPopupCustom(
+      context,
+      title: "Chọn ví nhận VPBank",
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: 8),
+            child: SettingsContainer(
+              title: "Tự động theo tên ví / MBBank",
+              icon: Icons.auto_awesome_rounded,
+              afterWidget:
+                  (appStateSettings["cloudflareVpBankWalletPk"] ?? "")
+                          .toString()
+                          .isEmpty
+                      ? Icon(
+                          Icons.check_rounded,
+                          color: Theme.of(context).colorScheme.primary,
+                        )
+                      : null,
+              onTap: () async {
+                await updateSettings(
+                  "cloudflareVpBankWalletPk",
+                  "",
+                  updateGlobalState: false,
+                );
+                if (mounted) {
+                  popRoute(context);
+                  setState(() {});
+                }
+              },
+            ),
+          ),
+          for (final TransactionWallet wallet in wallets)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: 8),
+              child: SettingsContainer(
+                title: wallet.name,
+                icon: Icons.account_balance_wallet_rounded,
+                afterWidget:
+                    (appStateSettings["cloudflareVpBankWalletPk"] ?? "") ==
+                            wallet.walletPk
+                        ? Icon(
+                            Icons.check_rounded,
+                            color: Theme.of(context).colorScheme.primary,
+                          )
+                        : null,
+                onTap: () async {
+                  await updateSettings(
+                    "cloudflareVpBankWalletPk",
+                    wallet.walletPk,
+                    updateGlobalState: false,
+                  );
+                  if (mounted) {
+                    popRoute(context);
+                    setState(() {});
+                  }
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNativeBankNotificationsCard(BuildContext context) {
+    final bool listenerEnabled =
+        appStateSettings["bankNotificationListenerEnabled"] != false;
+    final dynamic rawPackages = appStateSettings["bankNotificationPackages"];
+    final Set<String> selectedPackages = rawPackages is List
+        ? rawPackages.map((e) => e.toString()).toSet()
+        : <String>{"com.mbmobile", "com.vnpay.vpbankonline"};
+
+    return Container(
+      margin: const EdgeInsetsDirectional.only(top: 16),
+      padding: const EdgeInsetsDirectional.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadiusDirectional.circular(18),
+        color: dynamicPastel(
+          context,
+          Theme.of(context).colorScheme.secondaryContainer,
+          amount: 0.45,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.notifications_active_rounded,
+                size: 26,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const TextFont(
+                      text: "Thông báo ngân hàng trực tiếp",
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    TextFont(
+                      text:
+                          "Kéo thông báo xuống để chọn loại giao dịch ngay trên điện thoại (thay Telegram)",
+                      fontSize: 12,
+                      maxLines: 3,
+                      textColor: getColor(context, "textLight"),
+                    ),
+                  ],
+                ),
+              ),
+              IconButtonScaled(
+                iconData: Icons.refresh_rounded,
+                iconSize: 20,
+                scale: 1.15,
+                onTap: _refreshNativeNotificationState,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Permissions row
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Tappable(
+                color: notifAccessGranted
+                    ? Colors.green.withOpacity(0.16)
+                    : Colors.orange.withOpacity(0.2),
+                borderRadius: 12,
+                onTap: () async {
+                  await BankNotificationBridge.instance
+                      .openNotificationAccessSettings();
+                },
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        notifAccessGranted
+                            ? Icons.check_circle_rounded
+                            : Icons.warning_rounded,
+                        size: 16,
+                        color:
+                            notifAccessGranted ? Colors.green : Colors.orange,
+                      ),
+                      const SizedBox(width: 6),
+                      TextFont(
+                        text: notifAccessGranted
+                            ? "Đã cấp quyền đọc thông báo"
+                            : "Cấp quyền đọc thông báo",
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Tappable(
+                color: postNotifGranted
+                    ? Colors.green.withOpacity(0.16)
+                    : Colors.orange.withOpacity(0.2),
+                borderRadius: 12,
+                onTap: () async {
+                  await BankNotificationBridge.instance
+                      .requestPostNotificationPermission();
+                  await _refreshNativeNotificationState();
+                },
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        postNotifGranted
+                            ? Icons.check_circle_rounded
+                            : Icons.notifications_off_rounded,
+                        size: 16,
+                        color: postNotifGranted ? Colors.green : Colors.orange,
+                      ),
+                      const SizedBox(width: 6),
+                      TextFont(
+                        text: postNotifGranted
+                            ? "Đã bật hiển thị thông báo"
+                            : "Cho phép hiện thông báo",
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SettingsContainerSwitch(
+            title: "Tự bắt thông báo chuyển khoản",
+            description: "Bắt biến động số dư từ app ngân hàng đã chọn",
+            icon: Icons.bolt_rounded,
+            initialValue: listenerEnabled,
+            onSwitched: (value) async {
+              await updateSettings(
+                "bankNotificationListenerEnabled",
+                value,
+                updateGlobalState: false,
+              );
+              await BankNotificationBridge.instance.syncNativeConfig();
+              return true;
+            },
+          ),
+          if (isCloudflareSyncConfigured) ...[
+            const SizedBox(height: 8),
+            SettingsContainerSwitch(
+              title: "Gửi thông báo qua Telegram (Cũ)",
+              description: telegramSettingLoaded
+                  ? (telegramAlertsEnabled
+                      ? "Đang bật trên Worker (sẽ nhận trùng với app)"
+                      : "Đã tắt trên Worker — chỉ dùng thông báo Android")
+                  : "Nhấn để đồng bộ trạng thái từ Cloudflare Worker",
+              icon: Icons.send_rounded,
+              initialValue: telegramAlertsEnabled,
+              onSwitched: (value) async {
+                if (telegramSettingBusy) return false;
+                setState(() {
+                  telegramSettingBusy = true;
+                });
+                final bool ok =
+                    await updateCloudflareWorkerTelegramEnabled(value);
+                if (mounted) {
+                  setState(() {
+                    if (ok) {
+                      telegramAlertsEnabled = value;
+                      telegramSettingLoaded = true;
+                    }
+                    telegramSettingBusy = false;
+                  });
+                }
+                if (ok) {
+                  openSnackbar(
+                    SnackbarMessage(
+                      title: value
+                          ? "Đã bật thông báo Telegram"
+                          : "Đã tắt thông báo Telegram",
+                      description: value
+                          ? "Worker sẽ gửi lại tin nhắn Telegram khi có giao dịch mới"
+                          : "Giao dịch mới chỉ thông báo trực tiếp trên điện thoại",
+                      icon: Icons.check_circle_rounded,
+                    ),
+                  );
+                }
+                return ok;
+              },
+            ),
+          ],
+          const SizedBox(height: 12),
+          const TextFont(
+            text: "App ngân hàng đang theo dõi:",
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final SupportedBankApp bank in kSupportedBankApps)
+                FilterChip(
+                  label: Text(
+                    bank.label,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  selected: selectedPackages.contains(bank.packageName),
+                  onSelected: (bool selected) async {
+                    final Set<String> updated =
+                        Set<String>.from(selectedPackages);
+                    if (selected) {
+                      updated.add(bank.packageName);
+                    } else {
+                      updated.remove(bank.packageName);
+                    }
+                    await updateSettings(
+                      "bankNotificationPackages",
+                      updated.toList(),
+                      updateGlobalState: false,
+                    );
+                    await BankNotificationBridge.instance.syncNativeConfig();
+                    if (mounted) setState(() {});
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Button(
+            label: "Gửi thông báo thử nghiệm",
+            icon: Icons.notification_add_rounded,
+            expandedLayout: true,
+            onTap: () async {
+              final bool hasPost = await BankNotificationBridge.instance
+                  .requestPostNotificationPermission();
+              await _refreshNativeNotificationState();
+              if (!hasPost) {
+                openSnackbar(
+                  SnackbarMessage(
+                    title: "Cần quyền hiển thị thông báo",
+                    description:
+                        "Hãy cho phép Cashew gửi thông báo trong cài đặt máy.",
+                    icon: Icons.warning_rounded,
+                  ),
+                );
+                return;
+              }
+              await BankNotificationBridge.instance.sendTestNotification();
+              openSnackbar(
+                SnackbarMessage(
+                  title: "Đã gửi thông báo mẫu",
+                  description:
+                      "Kéo thanh thông báo xuống để thử chọn loại giao dịch!",
+                  icon: Icons.notifications_active_rounded,
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 8),
+          SettingsContainer(
+            title: "Nhật ký thông báo đã bắt (${notifLogs.length})",
+            description: showNotifLogs
+                ? "Nhấn để thu gọn"
+                : "Xem 20 thông báo ngân hàng gần nhất để kiểm tra",
+            icon: Icons.receipt_long_rounded,
+            onTap: () async {
+              await _refreshNativeNotificationState();
+              if (mounted) {
+                setState(() {
+                  showNotifLogs = !showNotifLogs;
+                });
+              }
+            },
+          ),
+          if (showNotifLogs) ...[
+            const SizedBox(height: 8),
+            if (notifLogs.isEmpty)
+              Padding(
+                padding: const EdgeInsetsDirectional.all(8),
+                child: TextFont(
+                  text: "Chưa có thông báo ngân hàng nào được ghi nhận.",
+                  fontSize: 12,
+                  textColor: getColor(context, "textLight"),
+                  maxLines: 2,
+                ),
+              )
+            else
+              for (final Map<String, String> log in notifLogs)
+                Container(
+                  margin: const EdgeInsetsDirectional.only(bottom: 6),
+                  padding: const EdgeInsetsDirectional.all(10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadiusDirectional.circular(10),
+                    color: getColor(context, "lightDarkAccentHeavyLight"),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextFont(
+                        text:
+                            "${log['time'] ?? ''} · ${log['package'] ?? ''}",
+                        fontSize: 11,
+                        textColor: getColor(context, "textLight"),
+                      ),
+                      if ((log['title'] ?? '').isNotEmpty)
+                        TextFont(
+                          text: log['title'] ?? '',
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          maxLines: 2,
+                        ),
+                      TextFont(
+                        text: log['text'] ?? '',
+                        fontSize: 12,
+                        maxLines: 3,
+                      ),
+                      TextFont(
+                        text: "→ ${log['result'] ?? ''}",
+                        fontSize: 11,
+                        textColor: Theme.of(context).colorScheme.primary,
+                        fontWeight: FontWeight.bold,
+                        maxLines: 2,
+                      ),
+                    ],
+                  ),
+                ),
+          ],
         ],
       ),
     );
@@ -347,6 +802,13 @@ class AccountsPageState extends State<AccountsPage> {
                       description: _selectedWalletName(),
                       icon: Icons.account_balance_rounded,
                       onTap: _pickBankWallet,
+                    ),
+                    const SizedBox(height: 8),
+                    SettingsContainer(
+                      title: "Ví VPBank mặc định",
+                      description: _selectedVpBankWalletName(),
+                      icon: Icons.account_balance_wallet_rounded,
+                      onTap: _pickVpBankWallet,
                     ),
                     const SizedBox(height: 12),
                     Row(
@@ -478,6 +940,8 @@ class AccountsPageState extends State<AccountsPage> {
                 ],
               ),
             ),
+            if (BankNotificationBridge.isSupported)
+              _buildNativeBankNotificationsCard(context),
             if (configured) ...[
               const SizedBox(height: 18),
               Row(

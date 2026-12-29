@@ -252,7 +252,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
         child: Stack(
           children: [
             AndroidOnly(child: CheckWidgetLaunch()),
-            AndroidOnly(child: RenderHomePageWidgets()),
+            AndroidOnly(child: RenderHomePageWidgets(key: renderHomePageWidgetsKey)),
             Scaffold(
               resizeToAvoidBottomInset: false,
               body: ScrollbarWrap(

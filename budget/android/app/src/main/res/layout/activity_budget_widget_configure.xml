@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/dialog_bg_rounded"
+    android:padding="20dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Chọn ngân sách cho Widget"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:textColor="@color/cashew_notif_title" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Mỗi Budget Widget có thể theo dõi một ngân sách riêng."
+        android:textSize="13sp"
+        android:textColor="@color/cashew_notif_subtitle" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="260dp"
+        android:layout_marginTop="12dp">
+
+        <LinearLayout
+            android:id="@+id/config_budgets_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+
+    <TextView
+        android:id="@+id/config_cancel_btn"
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/notification_chip_normal"
+        android:gravity="center"
+        android:text="Đóng"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:textColor="@color/cashew_notif_chip_text" />
+</LinearLayout>

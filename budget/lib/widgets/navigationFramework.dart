@@ -30,6 +30,7 @@ import 'package:budget/pages/transactionsListPage.dart';
 import 'package:budget/pages/upcomingOverdueTransactionsPage.dart';
 import 'package:budget/pages/walletDetailsPage.dart';
 import 'package:budget/pages/creditDebtTransactionsPage.dart';
+import 'package:budget/struct/bankNotificationBridge.dart';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/cloudflareSync.dart';
 import 'package:budget/struct/databaseGlobal.dart';
@@ -494,16 +495,18 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        isCloudflareSyncConfigured &&
-        entireAppLoaded == true &&
-        runningCloudFunctions == false) {
-      final DateTime now = DateTime.now();
-      if (lastCloudflareResumeSyncAttempt == null ||
-          now.difference(lastCloudflareResumeSyncAttempt!) >
-              const Duration(seconds: 30)) {
-        lastCloudflareResumeSyncAttempt = now;
-        syncWithCloudflare(context: mounted ? context : null);
+    if (state == AppLifecycleState.resumed) {
+      BankNotificationBridge.instance.drainAndImportPendingTransactions();
+      if (isCloudflareSyncConfigured &&
+          entireAppLoaded == true &&
+          runningCloudFunctions == false) {
+        final DateTime now = DateTime.now();
+        if (lastCloudflareResumeSyncAttempt == null ||
+            now.difference(lastCloudflareResumeSyncAttempt!) >
+                const Duration(seconds: 30)) {
+          lastCloudflareResumeSyncAttempt = now;
+          syncWithCloudflare(context: mounted ? context : null);
+        }
       }
     }
   }

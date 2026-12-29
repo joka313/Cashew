@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_container"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layout_margin="4dp">
+
+    <ImageView
+        android:id="@+id/widget_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_background" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <LinearLayout
+            android:id="@+id/recent_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="6dp">
+
+            <TextView
+                android:id="@+id/recent_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Giao dịch gần đây"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:textColor="@color/cashew_widget_on_surface"
+                android:singleLine="true" />
+
+            <ImageButton
+                android:id="@+id/plus_button"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@drawable/widget_pill_bg"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/plus" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/recent_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:padding="14dp"
+            android:text="Chưa có giao dịch gần đây"
+            android:textSize="12sp"
+            android:textColor="@color/cashew_widget_muted"
+            android:visibility="gone" />
+
+        <!-- Row 0 -->
+        <LinearLayout
+            android:id="@+id/tx_row_0"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    android:id="@+id/tx_name_0"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Transaction"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/cashew_widget_on_surface"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+                <TextView
+                    android:id="@+id/tx_sub_0"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textSize="11sp"
+                    android:textColor="@color/cashew_widget_muted"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/tx_amt_0"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="0₫"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="@color/cashew_expense_red"
+                android:singleLine="true" />
+        </LinearLayout>
+
+        <!-- Row 1 -->
+        <LinearLayout
+            android:id="@+id/tx_row_1"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    android:id="@+id/tx_name_1"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Transaction"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/cashew_widget_on_surface"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+                <TextView
+                    android:id="@+id/tx_sub_1"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textSize="11sp"
+                    android:textColor="@color/cashew_widget_muted"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/tx_amt_1"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="0₫"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="@color/cashew_expense_red"
+                android:singleLine="true" />
+        </LinearLayout>
+
+        <!-- Row 2 -->
+        <LinearLayout
+            android:id="@+id/tx_row_2"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    android:id="@+id/tx_name_2"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Transaction"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/cashew_widget_on_surface"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+                <TextView
+                    android:id="@+id/tx_sub_2"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textSize="11sp"
+                    android:textColor="@color/cashew_widget_muted"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/tx_amt_2"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="0₫"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="@color/cashew_expense_red"
+                android:singleLine="true" />
+        </LinearLayout>
+
+        <!-- Row 3 -->
+        <LinearLayout
+            android:id="@+id/tx_row_3"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    android:id="@+id/tx_name_3"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Transaction"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/cashew_widget_on_surface"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+                <TextView
+                    android:id="@+id/tx_sub_3"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textSize="11sp"
+                    android:textColor="@color/cashew_widget_muted"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/tx_amt_3"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="0₫"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="@color/cashew_expense_red"
+                android:singleLine="true" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

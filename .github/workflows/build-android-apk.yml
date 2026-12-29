@@ -36,7 +36,7 @@ jobs:
 
       - run: flutter pub get
 
-      - run: flutter test test/foldable_layout_test.dart
+      - run: flutter test test/foldable_layout_test.dart test/bank_notification_and_widgets_test.dart
 
       - run: flutter build apk --release
 
@@ -52,7 +52,7 @@ jobs:
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk Cashew.apk
           TAG="latest-apk"
-          NOTES="Foldable-optimized Android APK built from commit ${{ github.sha }}."
+          NOTES="Built from commit ${{ github.sha }}: foldable UI (Oppo Find N3), native pull-down interactive bank notifications, and expanded Android home screen widget suite."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" Cashew.apk --clobber
             gh release edit "$TAG" --title "Cashew Android APK (Latest)" --notes "$NOTES"

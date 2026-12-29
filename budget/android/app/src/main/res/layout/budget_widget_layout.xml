@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_container"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layout_margin="4dp">
+
+    <ImageView
+        android:id="@+id/widget_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_background" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <!-- Header row: budget name + period pill + quick plus -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/budget_name"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Budget"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:textColor="@color/cashew_widget_on_surface"
+                android:singleLine="true"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/budget_period_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/widget_pill_bg"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp"
+                android:text="30d"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:textColor="@color/cashew_widget_on_surface"
+                android:singleLine="true" />
+
+            <ImageButton
+                android:id="@+id/plus_button"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/widget_pill_bg"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/plus" />
+        </LinearLayout>
+
+        <!-- Big primary amount -->
+        <TextView
+            android:id="@+id/budget_primary_amount"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="0₫"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:textColor="@color/cashew_widget_on_surface"
+            android:singleLine="true"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/budget_sub_amount"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Còn lại / 0₫"
+            android:textSize="12sp"
+            android:textColor="@color/cashew_widget_muted"
+            android:singleLine="true"
+            android:ellipsize="end" />
+
+        <!-- Progress bar (two separate bars for safe normal vs overspent drawable swap) -->
+        <ProgressBar
+            android:id="@+id/budget_progress_normal"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="10dp"
+            android:layout_marginTop="10dp"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/widget_progress_normal" />
+
+        <ProgressBar
+            android:id="@+id/budget_progress_overspent"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="10dp"
+            android:layout_marginTop="10dp"
+            android:max="100"
+            android:progress="100"
+            android:progressDrawable="@drawable/widget_progress_overspent"
+            android:visibility="gone" />
+
+        <!-- Footer: daily allowance & percent -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal"
+            android:gravity="bottom">
+
+            <TextView
+                android:id="@+id/budget_daily_label"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Mở app để cấu hình"
+                android:textSize="11sp"
+                android:textColor="@color/cashew_widget_muted"
+                android:singleLine="true"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/budget_percent_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0%"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:textColor="@color/cashew_widget_on_surface"
+                android:singleLine="true" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

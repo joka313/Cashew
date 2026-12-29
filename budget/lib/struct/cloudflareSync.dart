@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
+import 'package:budget/struct/bankNotificationBridge.dart';
+import 'package:budget/struct/bankNotificationHelpers.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/syncClient.dart';
@@ -211,21 +213,117 @@ String _resolveCategoryFk({
 
 String _resolveWalletFk({
   required List<TransactionWallet> wallets,
+  String gateway = "MBBank",
 }) {
-  final String preferredPk =
-      (appStateSettings["cloudflareBankWalletPk"] ?? "0").toString();
-  if (wallets.any((w) => w.walletPk == preferredPk)) {
-    return preferredPk;
+  final List<BankWalletCandidate> candidates = wallets
+      .map((w) => BankWalletCandidate(walletPk: w.walletPk, name: w.name))
+      .toList();
+  return resolveBankWalletPkForGateway(
+    gateway: gateway,
+    wallets: candidates,
+    preferredMbWalletPk:
+        (appStateSettings["cloudflareBankWalletPk"] ?? "0").toString(),
+    preferredVpWalletPk:
+        (appStateSettings["cloudflareVpBankWalletPk"] ?? "").toString(),
+    selectedWalletPk: (appStateSettings["selectedWalletPk"] ?? "0").toString(),
+  );
+}
+
+Future<bool> applyBankInboxItem({
+  required Map<String, dynamic> rawItem,
+  required List<TransactionCategory> allCategories,
+  required List<TransactionWallet> allWallets,
+  required List<Transaction> allTransactions,
+}) async {
+  final String id = (rawItem["id"] ?? "").toString();
+  if (id.isEmpty) return false;
+
+  final String txPk = "sepay_$id";
+  final String status = (rawItem["status"] ?? "active").toString();
+  final String gateway = (rawItem["gateway"] ?? "MBBank").toString().trim();
+  final String walletFk = _resolveWalletFk(
+    wallets: allWallets,
+    gateway: gateway.isEmpty ? "MBBank" : gateway,
+  );
+
+  final Transaction? existing = await database.tryGetTransactionFromPk(txPk);
+
+  if (status == "ignored") {
+    if (existing != null) {
+      await database.deleteTransaction(txPk, updateSharedEntry: false);
+      return true;
+    }
+    return false;
   }
-  final String selectedPk =
-      (appStateSettings["selectedWalletPk"] ?? "0").toString();
-  if (wallets.any((w) => w.walletPk == selectedPk)) {
-    return selectedPk;
+
+  final bool isIncome = (rawItem["transfer_type"] ?? "out").toString() == "in";
+  final double rawAmount = (rawItem["amount"] is num)
+      ? (rawItem["amount"] as num).toDouble().abs()
+      : double.tryParse((rawItem["amount"] ?? "0").toString())?.abs() ?? 0;
+  if (rawAmount <= 0) return false;
+
+  final double signedAmount = isIncome ? rawAmount : -rawAmount;
+  final DateTime txDate =
+      _parseBankDate((rawItem["transaction_date"] ?? "").toString());
+
+  // Deduplicate against manual/VietQR entries already logged within ±3 minutes
+  if (existing == null) {
+    final bool duplicateManual = allTransactions.any((t) {
+      if (t.transactionPk.startsWith("sepay_")) return false;
+      if (t.walletFk != walletFk) return false;
+      if ((t.amount - signedAmount).abs() > 0.01) return false;
+      return t.dateCreated.difference(txDate).abs() <=
+          const Duration(minutes: 3);
+    });
+    if (duplicateManual) {
+      return false;
+    }
   }
-  if (wallets.isNotEmpty) {
-    return wallets.first.walletPk;
-  }
-  return "0";
+
+  final String categoryName = (rawItem["category_name"] ?? "Khác").toString();
+  final String categoryFk = _resolveCategoryFk(
+    categoryName: categoryName,
+    isIncome: isIncome,
+    allCategories: allCategories,
+  );
+
+  final String title =
+      (rawItem["title"] ?? "Chuyển khoản $gateway").toString().trim();
+  final String content = (rawItem["content"] ?? "").toString().trim();
+  final String refCode = (rawItem["reference_code"] ?? "").toString().trim();
+  final String noteText = [
+    if (content.isNotEmpty) content,
+    if (refCode.isNotEmpty) "Ref: $refCode",
+  ].join(" | ");
+  final String trimmedNote =
+      noteText.length > 480 ? noteText.substring(0, 480) : noteText;
+
+  final Transaction txToSave = Transaction(
+    transactionPk: txPk,
+    pairedTransactionFk: existing?.pairedTransactionFk,
+    name: title.isEmpty ? (gateway.isEmpty ? "MBBank" : gateway) : title,
+    amount: signedAmount,
+    note: existing?.note.isNotEmpty == true ? existing!.note : trimmedNote,
+    categoryFk: categoryFk,
+    subCategoryFk: null,
+    walletFk: existing?.walletFk ?? walletFk,
+    dateCreated: existing?.dateCreated ?? txDate,
+    dateTimeModified: DateTime.now(),
+    originalDateDue: existing?.originalDateDue ?? txDate,
+    income: isIncome,
+    paid: true,
+    skipPaid: false,
+    methodAdded: MethodAdded.appLink,
+  );
+
+  // insert: false preserves deterministic transactionPk ("sepay_<id>") and
+  // triggers InsertMode.insertOrReplace inside createOrUpdateTransaction.
+  await database.createOrUpdateTransaction(
+    txToSave,
+    insert: false,
+    updateSharedEntry: false,
+  );
+  return true;
 }
 
 Future<int> pullBankInboxFromCloudflare({
@@ -262,101 +360,22 @@ Future<int> pullBankInboxFromCloudflare({
   final List<Transaction> allTransactions =
       await database.getAllNewTransactions(DateTime(0));
 
-  final String walletFk = _resolveWalletFk(wallets: allWallets);
   String maxUpdatedAt = cursor;
   int appliedCount = 0;
 
   for (final dynamic rawItem in items) {
     if (rawItem is! Map<String, dynamic>) continue;
-    final String id = (rawItem["id"] ?? "").toString();
-    if (id.isEmpty) continue;
-
-    final String txPk = "sepay_$id";
-    final String status = (rawItem["status"] ?? "active").toString();
     final String updatedAt = (rawItem["updated_at"] ?? "").toString();
     if (updatedAt.compareTo(maxUpdatedAt) > 0) {
       maxUpdatedAt = updatedAt;
     }
-
-    final Transaction? existing = await database.tryGetTransactionFromPk(txPk);
-
-    if (status == "ignored") {
-      if (existing != null) {
-        await database.deleteTransaction(txPk, updateSharedEntry: false);
-        appliedCount++;
-      }
-      continue;
-    }
-
-    final bool isIncome = (rawItem["transfer_type"] ?? "out").toString() == "in";
-    final double rawAmount = (rawItem["amount"] is num)
-        ? (rawItem["amount"] as num).toDouble().abs()
-        : double.tryParse((rawItem["amount"] ?? "0").toString())?.abs() ?? 0;
-    if (rawAmount <= 0) continue;
-
-    final double signedAmount = isIncome ? rawAmount : -rawAmount;
-    final DateTime txDate =
-        _parseBankDate((rawItem["transaction_date"] ?? "").toString());
-
-    // Deduplicate against manual/VietQR entries already logged within ±3 minutes
-    if (existing == null) {
-      final bool duplicateManual = allTransactions.any((t) {
-        if (t.transactionPk.startsWith("sepay_")) return false;
-        if (t.walletFk != walletFk) return false;
-        if ((t.amount - signedAmount).abs() > 0.01) return false;
-        return t.dateCreated.difference(txDate).abs() <=
-            const Duration(minutes: 3);
-      });
-      if (duplicateManual) {
-        continue;
-      }
-    }
-
-    final String categoryName =
-        (rawItem["category_name"] ?? "Khác").toString();
-    final String categoryFk = _resolveCategoryFk(
-      categoryName: categoryName,
-      isIncome: isIncome,
+    final bool changed = await applyBankInboxItem(
+      rawItem: rawItem,
       allCategories: allCategories,
+      allWallets: allWallets,
+      allTransactions: allTransactions,
     );
-
-    final String title =
-        (rawItem["title"] ?? "Chuyển khoản MBBank").toString().trim();
-    final String content = (rawItem["content"] ?? "").toString().trim();
-    final String refCode = (rawItem["reference_code"] ?? "").toString().trim();
-    final String noteText = [
-      if (content.isNotEmpty) content,
-      if (refCode.isNotEmpty) "Ref: $refCode",
-    ].join(" | ");
-    final String trimmedNote =
-        noteText.length > 480 ? noteText.substring(0, 480) : noteText;
-
-    final Transaction txToSave = Transaction(
-      transactionPk: txPk,
-      pairedTransactionFk: existing?.pairedTransactionFk,
-      name: title.isEmpty ? "MBBank" : title,
-      amount: signedAmount,
-      note: existing?.note.isNotEmpty == true ? existing!.note : trimmedNote,
-      categoryFk: categoryFk,
-      subCategoryFk: null,
-      walletFk: existing?.walletFk ?? walletFk,
-      dateCreated: existing?.dateCreated ?? txDate,
-      dateTimeModified: DateTime.now(),
-      originalDateDue: existing?.originalDateDue ?? txDate,
-      income: isIncome,
-      paid: true,
-      skipPaid: false,
-      methodAdded: MethodAdded.appLink,
-    );
-
-    // insert: false preserves deterministic transactionPk ("sepay_<id>") and
-    // triggers InsertMode.insertOrReplace inside createOrUpdateTransaction.
-    await database.createOrUpdateTransaction(
-      txToSave,
-      insert: false,
-      updateSharedEntry: false,
-    );
-    appliedCount++;
+    if (changed) appliedCount++;
   }
 
   if (maxUpdatedAt.isNotEmpty && maxUpdatedAt != cursor) {
@@ -704,6 +723,8 @@ Future<CloudflareSyncResult> syncWithCloudflare({
     await updateSettings("lastCloudflareSync", nowStr,
         updateGlobalState: false);
     cloudSyncPending.value = false;
+    await BankNotificationBridge.instance.syncNativeConfig();
+    renderHomePageWidgetsKey.currentState?.refreshState();
 
     if (showSnackbar) {
       openSnackbar(
@@ -910,5 +931,54 @@ Future<void> restoreCloudflareSnapshot(
         ),
       );
     }
+  }
+}
+
+Future<bool?> fetchCloudflareWorkerTelegramEnabled() async {
+  if (!isCloudflareSyncConfigured) return null;
+  final String baseUrl = normalizeCloudflareWorkerUrl(
+    (appStateSettings["cloudflareWorkerUrl"] ?? "").toString(),
+  );
+  final String token =
+      (appStateSettings["cloudflareSyncToken"] ?? "").toString().trim();
+  try {
+    final http.Response res = await http
+        .get(
+          Uri.parse("$baseUrl/api/settings"),
+          headers: _authHeaders(token),
+        )
+        .timeout(const Duration(seconds: 12));
+    if (res.statusCode < 200 || res.statusCode >= 300) return null;
+    final Map<String, dynamic> data =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return data["telegramAlertsEnabled"] == true;
+  } catch (e) {
+    print("fetchCloudflareWorkerTelegramEnabled error: $e");
+    return null;
+  }
+}
+
+Future<bool> updateCloudflareWorkerTelegramEnabled(bool enabled) async {
+  if (!isCloudflareSyncConfigured) return false;
+  final String baseUrl = normalizeCloudflareWorkerUrl(
+    (appStateSettings["cloudflareWorkerUrl"] ?? "").toString(),
+  );
+  final String token =
+      (appStateSettings["cloudflareSyncToken"] ?? "").toString().trim();
+  try {
+    final http.Response res = await http
+        .put(
+          Uri.parse("$baseUrl/api/settings"),
+          headers: {
+            ..._authHeaders(token),
+            "Content-Type": "application/json",
+          },
+          body: jsonEncode({"telegramAlertsEnabled": enabled}),
+        )
+        .timeout(const Duration(seconds: 12));
+    return res.statusCode >= 200 && res.statusCode < 300;
+  } catch (e) {
+    print("updateCloudflareWorkerTelegramEnabled error: $e");
+    return false;
   }
 }

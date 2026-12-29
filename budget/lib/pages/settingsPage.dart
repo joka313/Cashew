@@ -7,12 +7,15 @@ import 'package:budget/pages/budgetsListPage.dart';
 import 'package:budget/pages/creditDebtTransactionsPage.dart';
 import 'package:budget/pages/editHomePage.dart';
 import 'package:budget/pages/editObjectivesPage.dart';
+import 'package:budget/pages/homePage/homePageAllSpendingSummary.dart';
 import 'package:budget/pages/homePage/homePageNetWorth.dart';
+import 'package:budget/pages/homePage/homePageWalletSwitcher.dart';
 import 'package:budget/pages/objectivesListPage.dart';
 import 'package:budget/pages/premiumPage.dart';
 import 'package:budget/pages/transactionsListPage.dart';
 import 'package:budget/pages/upcomingOverdueTransactionsPage.dart';
 import 'package:budget/struct/currencyFunctions.dart';
+import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/defaultPreferences.dart';
 import 'package:budget/struct/languageMap.dart';
 import 'package:budget/struct/navBarIconsData.dart';
@@ -30,12 +33,14 @@ import 'package:budget/pages/editWalletsPage.dart';
 import 'package:budget/pages/notificationsPage.dart';
 import 'package:budget/pages/subscriptionsPage.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
+import 'package:budget/widgets/globalSnackbar.dart';
 import 'package:budget/widgets/importDB.dart';
 import 'package:budget/widgets/navigationFramework.dart';
 import 'package:budget/widgets/notificationsSettings.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:budget/widgets/framework/pageFramework.dart';
 import 'package:budget/widgets/openPopup.dart';
+import 'package:budget/widgets/openSnackbar.dart';
 import 'package:budget/widgets/radioItems.dart';
 import 'package:budget/widgets/ratingPopup.dart';
 import 'package:budget/widgets/restartApp.dart';
@@ -823,12 +828,138 @@ class WidgetSettings extends StatelessWidget {
           description: "select-accounts-and-time-period".tr(),
           onTap: () async {
             await openNetWorthSettings(context);
-            // We need to resfresh the widget rendering since it exists on the homepage!
             homePageStateKey.currentState?.refreshState();
+            renderHomePageWidgetsKey.currentState?.refreshState();
           },
           icon: appStateSettings["outlinedIcons"]
               ? Icons.area_chart_outlined
               : Icons.area_chart_rounded,
+        ),
+        SettingsContainer(
+          title: "Budget Tracker Widget",
+          description: "Chọn ngân sách mặc định (có thể chọn riêng từng widget trên màn hình chính)",
+          onTap: () async {
+            final List<Budget> budgets = (await database.getAllBudgets())
+                .where((b) => !b.archived)
+                .toList();
+            if (!context.mounted) return;
+            await openPopupCustom(
+              context,
+              title: "Ngân sách mặc định cho Widget",
+              child: budgets.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsetsDirectional.all(12),
+                      child: TextFont(
+                        text: "Chưa có ngân sách nào. Hãy tạo ngân sách trước.",
+                        fontSize: 14,
+                        maxLines: 3,
+                      ),
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final Budget b in budgets)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(bottom: 8),
+                            child: SettingsContainer(
+                              title: b.name,
+                              icon: Icons.donut_large_rounded,
+                              afterWidget:
+                                  (appStateSettings["widgetDefaultBudgetPk"] ?? "") ==
+                                          b.budgetPk
+                                      ? Icon(
+                                          Icons.check_rounded,
+                                          color: Theme.of(context).colorScheme.primary,
+                                        )
+                                      : null,
+                              onTap: () async {
+                                await updateSettings(
+                                  "widgetDefaultBudgetPk",
+                                  b.budgetPk,
+                                  updateGlobalState: false,
+                                );
+                                if (context.mounted) {
+                                  popRoute(context);
+                                  await updateWidgetColorsAndText(context);
+                                  if (context.mounted) {
+                                    await syncAllHomeWidgetsData(context);
+                                  }
+                                }
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+            );
+          },
+          icon: appStateSettings["outlinedIcons"]
+              ? Icons.donut_large_outlined
+              : Icons.donut_large_rounded,
+        ),
+        SettingsContainer(
+          title: "Accounts List Widget",
+          description: "Chọn các tài khoản hiển thị trên Widget danh sách",
+          onTap: () async {
+            await openBottomSheet(
+              context,
+              EditHomePagePinnedWalletsPopup(
+                homePageWidgetDisplay: HomePageWidgetDisplay.WalletList,
+                showCyclePicker: true,
+              ),
+              useCustomController: true,
+            );
+            homePageStateKey.currentState?.refreshState();
+            renderHomePageWidgetsKey.currentState?.refreshState();
+          },
+          icon: appStateSettings["outlinedIcons"]
+              ? Icons.account_balance_wallet_outlined
+              : Icons.account_balance_wallet_rounded,
+        ),
+        SettingsContainer(
+          title: "Spending Summary Widget",
+          description: "Chọn tài khoản và chu kỳ cho Widget Thu / Chi",
+          onTap: () async {
+            await openAllSpendingSettings(context);
+            homePageStateKey.currentState?.refreshState();
+            renderHomePageWidgetsKey.currentState?.refreshState();
+          },
+          icon: appStateSettings["outlinedIcons"]
+              ? Icons.swap_vert_outlined
+              : Icons.swap_vert_rounded,
+        ),
+        SettingsContainerSwitch(
+          title: "Ẩn số tiền trên Widget",
+          description: "Hiển thị •••••• để bảo mật trên màn hình chính",
+          icon: appStateSettings["outlinedIcons"]
+              ? Icons.visibility_off_outlined
+              : Icons.visibility_off_rounded,
+          initialValue: appStateSettings["widgetHideAmounts"] == true,
+          onSwitched: (value) async {
+            await updateSettings("widgetHideAmounts", value,
+                updateGlobalState: false);
+            await updateWidgetColorsAndText(context);
+            if (context.mounted) {
+              await syncAllHomeWidgetsData(context);
+            }
+            return true;
+          },
+        ),
+        SettingsContainerSwitch(
+          title: "Hiện số lượng giao dịch",
+          description: "Hiện hoặc ẩn dòng số giao dịch trên Net Total & Thu/Chi",
+          icon: appStateSettings["outlinedIcons"]
+              ? Icons.format_list_numbered_outlined
+              : Icons.format_list_numbered_rounded,
+          initialValue: appStateSettings["widgetShowTxCount"] != false,
+          onSwitched: (value) async {
+            await updateSettings("widgetShowTxCount", value,
+                updateGlobalState: false);
+            await updateWidgetColorsAndText(context);
+            if (context.mounted) {
+              await syncAllHomeWidgetsData(context);
+            }
+            return true;
+          },
         ),
         SettingsContainerDropdown(
           title: "widget-theme".tr(),
@@ -878,6 +1009,25 @@ class WidgetSettings extends StatelessWidget {
               ),
             ),
           ),
+        ),
+        SettingsContainer(
+          title: "Cập nhật tất cả Widget ngay",
+          description: "Đồng bộ lại toàn bộ dữ liệu cho 9 Widget trên màn hình chính",
+          icon: appStateSettings["outlinedIcons"]
+              ? Icons.refresh_outlined
+              : Icons.refresh_rounded,
+          onTap: () async {
+            await updateWidgetColorsAndText(context);
+            if (context.mounted) {
+              await syncAllHomeWidgetsData(context);
+              openSnackbar(
+                SnackbarMessage(
+                  title: "Đã cập nhật tất cả Widget",
+                  icon: Icons.widgets_rounded,
+                ),
+              );
+            }
+          },
         ),
       ],
     );

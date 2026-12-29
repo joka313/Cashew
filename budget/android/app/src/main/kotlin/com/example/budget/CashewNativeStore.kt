@@ -1,0 +1,415 @@
+package com.budget.tracker_app
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+data class BankTxRecord(
+    val id: String,
+    val gateway: String,
+    val transferType: String,
+    val amount: Double,
+    val title: String,
+    val content: String,
+    val referenceCode: String?,
+    val transactionDate: String,
+    val categoryName: String,
+    val status: String,
+    val updatedAt: String,
+    val suggestions: List<String>,
+    val categories: List<String>
+) {
+    fun toJsonObject(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("gateway", gateway)
+        put("transfer_type", transferType)
+        put("amount", amount)
+        put("title", title)
+        put("content", content)
+        put("reference_code", referenceCode ?: "")
+        put("transaction_date", transactionDate)
+        put("category_name", categoryName)
+        put("status", status)
+        put("updated_at", updatedAt)
+        put("suggestions", JSONArray(suggestions))
+        put("categories", JSONArray(categories))
+    }
+
+    companion object {
+        fun fromJsonObject(obj: JSONObject, fallbackCategories: List<String> = emptyList()): BankTxRecord {
+            val sugArr = obj.optJSONArray("suggestions")
+            val suggestions = mutableListOf<String>()
+            if (sugArr != null) {
+                for (i in 0 until sugArr.length()) {
+                    val v = sugArr.optString(i).trim()
+                    if (v.isNotEmpty() && !suggestions.contains(v)) suggestions.add(v)
+                }
+            }
+            if (suggestions.isEmpty()) {
+                val rawSugJson = obj.optString("suggestions_json", "")
+                if (rawSugJson.isNotEmpty()) {
+                    try {
+                        val parsed = JSONArray(rawSugJson)
+                        for (i in 0 until parsed.length()) {
+                            val v = parsed.optString(i).trim()
+                            if (v.isNotEmpty() && !suggestions.contains(v)) suggestions.add(v)
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            val catArr = obj.optJSONArray("categories")
+            val categories = mutableListOf<String>()
+            if (catArr != null) {
+                for (i in 0 until catArr.length()) {
+                    val v = catArr.optString(i).trim()
+                    if (v.isNotEmpty() && !categories.contains(v)) categories.add(v)
+                }
+            }
+            if (categories.isEmpty()) {
+                categories.addAll(fallbackCategories)
+            }
+            val refRaw = obj.optString("reference_code", "").trim()
+            return BankTxRecord(
+                id = obj.optString("id", ""),
+                gateway = obj.optString("gateway", "MBBank").ifBlank { "MBBank" },
+                transferType = if (obj.optString("transfer_type", "out") == "in") "in" else "out",
+                amount = kotlin.math.abs(obj.optDouble("amount", 0.0)),
+                title = obj.optString("title", "Chuyển khoản").ifBlank { "Chuyển khoản" },
+                content = obj.optString("content", ""),
+                referenceCode = refRaw.ifEmpty { null },
+                transactionDate = obj.optString("transaction_date", ""),
+                categoryName = obj.optString("category_name", "Khác").ifBlank { "Khác" },
+                status = obj.optString("status", "active").ifBlank { "active" },
+                updatedAt = obj.optString("updated_at", ""),
+                suggestions = suggestions,
+                categories = categories
+            )
+        }
+    }
+}
+
+object CashewNativeStore {
+    const val PREFS_NAME = "cashew_bank_native_prefs"
+    const val ACTION_BANK_TX_CHANGED = "com.budget.tracker_app.ACTION_BANK_TX_CHANGED"
+
+    private const val KEY_WORKER_URL = "worker_url"
+    private const val KEY_SYNC_TOKEN = "sync_token"
+    private const val KEY_LISTENER_ENABLED = "listener_enabled"
+    private const val KEY_ENABLED_PACKAGES = "enabled_packages"
+    private const val KEY_EXPENSE_CATEGORIES = "expense_categories"
+    private const val KEY_INCOME_CATEGORIES = "income_categories"
+    private const val KEY_LAST_INBOX_CURSOR = "last_inbox_cursor"
+    private const val KEY_NOTIFIED_TX_IDS = "notified_tx_ids"
+    private const val KEY_RECENT_HASHES = "recent_notif_hashes"
+    private const val KEY_PENDING_UPDATES = "pending_updates"
+    private const val KEY_TX_CACHE = "tx_cache"
+    private const val KEY_RECENT_LOGS = "recent_logs"
+
+    val DEFAULT_PACKAGES: Set<String> = setOf("com.mbmobile", "com.vnpay.vpbankonline")
+
+    val PREFERRED_EXPENSE_ORDER: List<String> = listOf(
+        "Dining", "Ăn uống", "Cafe",
+        "Shopping", "Mua sắm",
+        "Transit", "Di chuyển",
+        "Lend & Borrow", "Vay mượn",
+        "Gifts", "Quà tặng",
+        "Housing", "Tiền nhà",
+        "Entertainment", "Giải trí",
+        "Bills & Fees", "Hóa đơn",
+        "Health", "Sức khỏe",
+        "Beauty", "Làm đẹp",
+        "Work", "Công việc",
+        "Wedding", "Đám cưới",
+        "Pets", "Thú cưng",
+        "Travel", "Du lịch"
+    )
+
+    private val DEFAULT_EXPENSE_CATEGORIES = listOf(
+        "Dining", "Shopping", "Transit", "Bills & Fees",
+        "Housing", "Entertainment", "Gifts", "Health",
+        "Beauty", "Lend & Borrow", "Work", "Travel", "Pets", "Wedding"
+    )
+
+    private val DEFAULT_INCOME_CATEGORIES = listOf(
+        "Income", "Thu nhập", "Lương", "Thưởng", "Khác"
+    )
+
+    private fun prefs(context: Context): SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    @Synchronized
+    fun syncConfig(
+        context: Context,
+        workerUrl: String,
+        syncToken: String,
+        listenerEnabled: Boolean,
+        enabledPackages: Set<String>,
+        expenseCategories: List<String>,
+        incomeCategories: List<String>
+    ) {
+        val cleanedUrl = workerUrl.trim().trimEnd('/')
+        prefs(context).edit().apply {
+            putString(KEY_WORKER_URL, cleanedUrl)
+            putString(KEY_SYNC_TOKEN, syncToken.trim())
+            putBoolean(KEY_LISTENER_ENABLED, listenerEnabled)
+            putStringSet(KEY_ENABLED_PACKAGES, enabledPackages.ifEmpty { DEFAULT_PACKAGES })
+            if (expenseCategories.isNotEmpty()) {
+                putString(KEY_EXPENSE_CATEGORIES, JSONArray(expenseCategories).toString())
+            }
+            if (incomeCategories.isNotEmpty()) {
+                putString(KEY_INCOME_CATEGORIES, JSONArray(incomeCategories).toString())
+            }
+            apply()
+        }
+    }
+
+    fun getWorkerUrl(context: Context): String =
+        prefs(context).getString(KEY_WORKER_URL, "")?.trim()?.trimEnd('/') ?: ""
+
+    fun getSyncToken(context: Context): String =
+        prefs(context).getString(KEY_SYNC_TOKEN, "")?.trim() ?: ""
+
+    fun isCloudConfigured(context: Context): Boolean =
+        getWorkerUrl(context).isNotEmpty() && getSyncToken(context).isNotEmpty()
+
+    fun isListenerEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_LISTENER_ENABLED, true)
+
+    fun getEnabledPackages(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_ENABLED_PACKAGES, DEFAULT_PACKAGES) ?: DEFAULT_PACKAGES
+
+    fun getLastInboxCursor(context: Context): String =
+        prefs(context).getString(KEY_LAST_INBOX_CURSOR, "") ?: ""
+
+    fun setLastInboxCursor(context: Context, cursor: String) {
+        if (cursor.isNotBlank()) {
+            prefs(context).edit().putString(KEY_LAST_INBOX_CURSOR, cursor).apply()
+        }
+    }
+
+    fun getCategories(context: Context, transferType: String): List<String> {
+        val key = if (transferType == "in") KEY_INCOME_CATEGORIES else KEY_EXPENSE_CATEGORIES
+        val raw = prefs(context).getString(key, null)
+        val parsed = mutableListOf<String>()
+        if (!raw.isNullOrBlank()) {
+            try {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val item = arr.optString(i).trim()
+                    if (item.isNotEmpty() && parsed.none { it.equals(item, ignoreCase = true) }) {
+                        parsed.add(item)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        if (parsed.isEmpty()) {
+            parsed.addAll(if (transferType == "in") DEFAULT_INCOME_CATEGORIES else DEFAULT_EXPENSE_CATEGORIES)
+        }
+        return parsed
+    }
+
+    fun normalizeCategories(
+        categories: List<String>,
+        selectedCategory: String?,
+        suggestions: List<String>
+    ): List<String> {
+        val rankMap = HashMap<String, Int>()
+        PREFERRED_EXPENSE_ORDER.forEachIndexed { idx, name ->
+            rankMap[name.lowercase(Locale.ROOT)] = idx
+        }
+        val placed = HashSet<String>()
+        val ordered = mutableListOf<String>()
+
+        fun pushName(target: String?) {
+            if (target.isNullOrBlank()) return
+            val lower = target.trim().lowercase(Locale.ROOT)
+            val match = categories.firstOrNull {
+                !placed.contains(it.lowercase(Locale.ROOT)) && it.lowercase(Locale.ROOT) == lower
+            }
+            if (match != null) {
+                placed.add(match.lowercase(Locale.ROOT))
+                ordered.add(match)
+            }
+        }
+
+        suggestions.forEach { pushName(it) }
+        pushName(selectedCategory)
+
+        val remaining = categories
+            .filter { !placed.contains(it.lowercase(Locale.ROOT)) }
+            .withIndex()
+            .sortedWith(compareBy<IndexedValue<String>> {
+                rankMap[it.value.lowercase(Locale.ROOT)] ?: Int.MAX_VALUE
+            }.thenBy { it.index })
+            .map { it.value }
+
+        ordered.addAll(remaining)
+        return ordered
+    }
+
+    @Synchronized
+    fun hasNotified(context: Context, txId: String): Boolean {
+        val arr = readJsonArray(context, KEY_NOTIFIED_TX_IDS)
+        for (i in 0 until arr.length()) {
+            if (arr.optString(i) == txId) return true
+        }
+        return false
+    }
+
+    @Synchronized
+    fun markNotified(context: Context, txId: String) {
+        if (txId.isBlank()) return
+        val list = mutableListOf<String>()
+        val arr = readJsonArray(context, KEY_NOTIFIED_TX_IDS)
+        for (i in 0 until arr.length()) {
+            val v = arr.optString(i)
+            if (v.isNotBlank() && v != txId) list.add(v)
+        }
+        list.add(txId)
+        val trimmed = if (list.size > 100) list.takeLast(100) else list
+        prefs(context).edit().putString(KEY_NOTIFIED_TX_IDS, JSONArray(trimmed).toString()).apply()
+    }
+
+    @Synchronized
+    fun isDuplicateNotificationHash(context: Context, hash: String, windowMs: Long = 30_000L): Boolean {
+        val now = System.currentTimeMillis()
+        val arr = readJsonArray(context, KEY_RECENT_HASHES)
+        val kept = JSONArray()
+        var found = false
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val ts = obj.optLong("ts", 0L)
+            val h = obj.optString("h", "")
+            if (now - ts <= windowMs) {
+                kept.put(obj)
+                if (h == hash) found = true
+            }
+        }
+        if (!found) {
+            kept.put(JSONObject().apply {
+                put("h", hash)
+                put("ts", now)
+            })
+        }
+        prefs(context).edit().putString(KEY_RECENT_HASHES, kept.toString()).apply()
+        return found
+    }
+
+    @Synchronized
+    fun cacheTx(context: Context, tx: BankTxRecord) {
+        val map = readJsonObject(context, KEY_TX_CACHE)
+        map.put(tx.id, tx.toJsonObject().apply { put("_cachedAt", System.currentTimeMillis()) })
+        // Keep capped at 30 most recent entries
+        val keys = mutableListOf<Pair<String, Long>>()
+        val it = map.keys()
+        while (it.hasNext()) {
+            val k = it.next()
+            val ts = map.optJSONObject(k)?.optLong("_cachedAt", 0L) ?: 0L
+            keys.add(k to ts)
+        }
+        if (keys.size > 30) {
+            keys.sortBy { it.second }
+            for (i in 0 until keys.size - 30) {
+                map.remove(keys[i].first)
+            }
+        }
+        prefs(context).edit().putString(KEY_TX_CACHE, map.toString()).apply()
+    }
+
+    @Synchronized
+    fun getCachedTx(context: Context, txId: String): BankTxRecord? {
+        val obj = readJsonObject(context, KEY_TX_CACHE).optJSONObject(txId) ?: return null
+        val type = if (obj.optString("transfer_type", "out") == "in") "in" else "out"
+        return BankTxRecord.fromJsonObject(obj, getCategories(context, type))
+    }
+
+    @Synchronized
+    fun enqueuePendingUpdate(context: Context, tx: BankTxRecord) {
+        if (tx.id.startsWith("test_")) return
+        val arr = readJsonArray(context, KEY_PENDING_UPDATES)
+        val updated = JSONArray()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            if (obj.optString("id") != tx.id) {
+                updated.put(obj)
+            }
+        }
+        updated.put(tx.toJsonObject())
+        prefs(context).edit().putString(KEY_PENDING_UPDATES, updated.toString()).apply()
+    }
+
+    @Synchronized
+    fun drainPendingUpdates(context: Context): String {
+        val raw = prefs(context).getString(KEY_PENDING_UPDATES, "[]") ?: "[]"
+        prefs(context).edit().putString(KEY_PENDING_UPDATES, "[]").apply()
+        return raw
+    }
+
+    @Synchronized
+    fun addRecentLog(context: Context, pkg: String, title: String, text: String, result: String) {
+        val arr = readJsonArray(context, KEY_RECENT_LOGS)
+        val list = mutableListOf<JSONObject>()
+        val fmt = SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+        }
+        list.add(JSONObject().apply {
+            put("time", fmt.format(Date()))
+            put("package", pkg)
+            put("title", title.take(80))
+            put("text", text.take(200))
+            put("result", result.take(120))
+        })
+        for (i in 0 until arr.length()) {
+            if (list.size >= 20) break
+            arr.optJSONObject(i)?.let { list.add(it) }
+        }
+        prefs(context).edit().putString(KEY_RECENT_LOGS, JSONArray(list).toString()).apply()
+    }
+
+    fun getRecentLogsJson(context: Context): String =
+        prefs(context).getString(KEY_RECENT_LOGS, "[]") ?: "[]"
+
+    private fun readJsonArray(context: Context, key: String): JSONArray {
+        val raw = prefs(context).getString(key, null) ?: return JSONArray()
+        return try {
+            JSONArray(raw)
+        } catch (_: Exception) {
+            JSONArray()
+        }
+    }
+
+    private fun readJsonObject(context: Context, key: String): JSONObject {
+        val raw = prefs(context).getString(key, null) ?: return JSONObject()
+        return try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            JSONObject()
+        }
+    }
+
+    fun formatVnd(amount: Double): String {
+        val symbols = DecimalFormatSymbols(Locale("vi", "VN")).apply {
+            groupingSeparator = '.'
+            decimalSeparator = ','
+        }
+        val formatter = DecimalFormat("#,##0", symbols)
+        return "${formatter.format(kotlin.math.round(kotlin.math.abs(amount)))}₫"
+    }
+
+    fun nowIsoUtc(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }.format(Date())
+
+    fun nowVietnamDateTime(): String = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+    }.format(Date())
+}

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cashew_expense_red">#D32F2F</color>
+    <color name="cashew_expense_bg">#1FD32F2F</color>
+    <color name="cashew_income_green">#2E7D32</color>
+    <color name="cashew_income_bg">#1F2E7D32</color>
+    <color name="cashew_notif_chip_bg">#EEF2F6</color>
+    <color name="cashew_notif_chip_stroke">#D0D8E2</color>
+    <color name="cashew_notif_chip_text">#1A222E</color>
+    <color name="cashew_notif_chip_selected_bg">#1B447A</color>
+    <color name="cashew_notif_chip_selected_text">#FFFFFF</color>
+    <color name="cashew_notif_chip_danger_bg">#FDECEA</color>
+    <color name="cashew_notif_chip_danger_stroke">#F5C2C0</color>
+    <color name="cashew_notif_chip_danger_text">#B3261E</color>
+    <color name="cashew_notif_title">#141820</color>
+    <color name="cashew_notif_subtitle">#5A6475</color>
+    <color name="cashew_dialog_bg">#FFFFFF</color>
+    <color name="cashew_dialog_input_bg">#F2F4F8</color>
+    <color name="cashew_widget_surface">#E8EEF7</color>
+    <color name="cashew_widget_on_surface">#1A222E</color>
+    <color name="cashew_widget_muted">#5A6475</color>
+    <color name="cashew_widget_inner_tile">#18000000</color>
+    <color name="cashew_widget_progress_track">#22000000</color>
+</resources>

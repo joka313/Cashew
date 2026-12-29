@@ -3,6 +3,7 @@
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
   <uses-permission android:name="com.android.vending.BILLING" />
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
   <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
@@ -85,12 +86,37 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
         </receiver>
-        <service android:label="notifications" android:name="notification.listener.service.NotificationListener"
-          android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+        <service
+            android:name=".BankNotificationListenerService"
+            android:label="Cashew (Giao dịch ngân hàng)"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <service
+            android:name=".BankInboxSyncJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+        <receiver
+            android:name=".BankTxNotificationActionReceiver"
+            android:exported="false" />
+        <activity
+            android:name=".BankTxQuickEditActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:theme="@style/CashewQuickDialogTheme"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".BudgetWidgetConfigureActivity"
+            android:exported="true"
+            android:theme="@style/CashewQuickDialogTheme">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <receiver android:name="PlusWidgetProvider"
             android:exported="true" android:label="Transaction Shortcut">
             <intent-filter>
@@ -107,6 +133,14 @@
             <meta-data android:name="android.appwidget.provider"
                 android:resource="@xml/transfer_widget" />
         </receiver>
+        <receiver android:name="VietQrWidgetProvider"
+            android:exported="true" android:label="VietQR Scan">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/vietqr_widget" />
+        </receiver>
         <receiver android:name="NetWorthPlusWidgetProvider"
             android:exported="true" android:label="Net Total Wide">
             <intent-filter>
@@ -122,6 +156,38 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider"
                 android:resource="@xml/net_worth_widget" />
+        </receiver>
+        <receiver android:name="BudgetWidgetProvider"
+            android:exported="true" android:label="Budget Tracker">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/budget_widget" />
+        </receiver>
+        <receiver android:name="AccountsListWidgetProvider"
+            android:exported="true" android:label="Accounts List">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/accounts_list_widget" />
+        </receiver>
+        <receiver android:name="SpendingSummaryWidgetProvider"
+            android:exported="true" android:label="Spending Summary">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/spending_summary_widget" />
+        </receiver>
+        <receiver android:name="RecentTransactionsWidgetProvider"
+            android:exported="true" android:label="Recent Transactions">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/recent_transactions_widget" />
         </receiver>
         <!-- <service android:name="im.zoe.labs.flutter_notification_listener.NotificationsHandlerService"
             android:label="Flutter Notifications Handler"

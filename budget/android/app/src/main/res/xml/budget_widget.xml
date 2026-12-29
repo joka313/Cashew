@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="220dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="86400000"
+    android:initialLayout="@layout/budget_widget_layout"
+    android:previewLayout="@layout/budget_widget_layout"
+    android:previewImage="@drawable/net_worth_plus_widget"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:configure="com.budget.tracker_app.BudgetWidgetConfigureActivity"
+    android:widgetFeatures="reconfigurable">
+</appwidget-provider>
