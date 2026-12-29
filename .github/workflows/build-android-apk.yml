@@ -38,27 +38,72 @@ jobs:
 
       - run: flutter test test/foldable_layout_test.dart test/bank_notification_and_widgets_test.dart
 
-      - run: flutter build apk --release
+      - name: Configure Android release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+            echo "ERROR: Missing Android signing secrets."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=${ANDROID_KEYSTORE_PASSWORD}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          storeFile=upload-keystore.jks
+          EOF
 
-      - name: Upload APK artifact
+      - name: Build arm64-v8a APK (Oppo Find N3)
+        run: flutter build apk --release --target-platform android-arm64 --split-per-abi
+
+      - name: Build universal APK
+        run: flutter build apk --release
+
+      - name: Verify release APK signatures
+        run: |
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk Cashew-arm64.apk
+          cp build/app/outputs/flutter-apk/app-release.apk Cashew.apk
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER=$(ls -1 "$SDK_ROOT"/build-tools/*/apksigner | sort -V | tail -n 1)
+          for apk in Cashew-arm64.apk Cashew.apk; do
+            echo "=== Verifying $apk ==="
+            ls -lh "$apk"
+            CERT_INFO=$("$APKSIGNER" verify --print-certs "$apk")
+            echo "$CERT_INFO"
+            if echo "$CERT_INFO" | grep -q "CN=Android Debug"; then
+              echo "ERROR: $apk was signed with debug keystore instead of release keystore!"
+              exit 1
+            fi
+          done
+
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Cashew-android-apk
-          path: budget/build/app/outputs/flutter-apk/app-release.apk
+          name: Cashew-android-apks
+          path: |
+            budget/Cashew-arm64.apk
+            budget/Cashew.apk
 
       - name: Publish latest APK release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk Cashew.apk
           TAG="latest-apk"
-          NOTES="Built from commit ${{ github.sha }}: foldable UI (Oppo Find N3), native pull-down interactive bank notifications, and expanded Android home screen widget suite."
+          NOTES="Built from commit ${{ github.sha }} (release-signed): Cashew-arm64.apk (recommended for Oppo Find N3 / 64-bit Android) & Cashew.apk (universal). Includes foldable UI, native pull-down interactive bank notifications, and expanded Android home screen widget suite."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" Cashew.apk --clobber
+            gh release upload "$TAG" Cashew-arm64.apk Cashew.apk --clobber
             gh release edit "$TAG" --title "Cashew Android APK (Latest)" --notes "$NOTES"
           else
-            gh release create "$TAG" Cashew.apk \
+            gh release create "$TAG" Cashew-arm64.apk Cashew.apk \
               --target "${{ github.sha }}" \
               --title "Cashew Android APK (Latest)" \
               --notes "$NOTES"
           fi
+
+      - name: Clean up signing files
+        if: always()
+        run: rm -f android/key.properties android/app/upload-keystore.jks
