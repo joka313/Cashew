@@ -1,7 +1,9 @@
 import 'package:budget/functions.dart';
+import 'package:budget/struct/foldableMetrics.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/navigationSidebar.dart';
 import 'package:budget/widgets/textInput.dart';
+import 'package:budget/widgets/util/foldableLayout.dart';
 import 'package:flutter/material.dart';
 import 'package:budget/colors.dart';
 import 'package:flutter/services.dart';
@@ -15,46 +17,21 @@ bool getIsFullScreen(context) {
 }
 
 double getWidthBottomSheet(context) {
-  double maxWidth = 650;
-  return MediaQuery.sizeOf(context).width - getWidthNavigationSidebar(context) >
-          maxWidth
-      ? maxWidth
-      : MediaQuery.sizeOf(context).width - getWidthNavigationSidebar(context);
+  return computeBottomSheetMaxWidth(
+    totalWidth: MediaQuery.sizeOf(context).width,
+    sidebarWidth: getWidthNavigationSidebar(context),
+    isFoldableUnfolded: isFoldableUnfolded(context),
+  );
 }
 
 double getHorizontalPaddingConstrained(BuildContext context,
     {bool enabled = true, double? customWidthToCalculateOn}) {
   if (enabled == false) return 0;
-  double fullWidth =
-      customWidthToCalculateOn ?? MediaQuery.sizeOf(context).width;
-  if (fullWidth >= 550 &&
-      fullWidth <= 1000 &&
-      getIsFullScreen(context) == false) {
-    double returnedPadding = 0;
-    returnedPadding = fullWidth / 3 - 140;
-    return returnedPadding < 0 ? 0 : returnedPadding;
-  } else if (fullWidth <= 1000 &&
-      getIsFullScreen(context) &&
-      appStateSettings["expandedNavigationSidebar"] == true) {
-    double returnedPadding = 0;
-    returnedPadding = fullWidth / 5 - 125;
-    return returnedPadding < 0 ? 0 : returnedPadding;
-  }
-  // When the navigation bar is closed
-  else if (fullWidth <= 1000 &&
-      getIsFullScreen(context) &&
-      appStateSettings["expandedNavigationSidebar"] == false) {
-    double returnedPadding = 0;
-    returnedPadding = fullWidth / 3.5 - 125;
-    return returnedPadding < 0 ? 0 : returnedPadding;
-  } else if (getIsFullScreen(context) &&
-      appStateSettings["expandedNavigationSidebar"] == false) {
-    double returnedPadding = 0;
-    returnedPadding = (fullWidth - 500) / 3;
-    return returnedPadding < 0 ? 0 : returnedPadding;
-  }
-
-  return (fullWidth - getWidthBottomSheet(context)) / 3;
+  return computeHorizontalPaddingConstrained(
+    totalWidth: MediaQuery.sizeOf(context).width,
+    sidebarWidth: getWidthNavigationSidebar(context),
+    customWidthToCalculateOn: customWidthToCalculateOn,
+  );
 }
 
 Color getPopupBackgroundColor(BuildContext context) {
@@ -161,17 +138,33 @@ Future openBottomSheet(
         //     return SizedBox();
         //   }
         // },
-        snapSpec: SnapSpec(
-          snap: snap,
-          // Max snapping when on-screen keyboard because the keyboard takes up screen space!
-          snappings: popupWithKeyboard == false &&
-                  fullSnap == false &&
-                  getIsFullScreen(context) == false &&
-                  deviceAspectRatio > 2
-              ? [0.6, 1]
-              : [0.95, 1],
-          positioning: SnapPositioning.relativeToAvailableSpace,
-        ),
+        snapSpec: () {
+          final FoldFeatureRect? activeFold = getActiveFoldFeatureRect(context);
+          final List<double> snappings;
+          if (activeFold != null &&
+              activeFold.isHorizontal &&
+              popupWithKeyboard == false &&
+              fullSnap == false) {
+            final double lowerSnap = computeTabletopSheetSnapFraction(
+              totalHeight: MediaQuery.sizeOf(context).height,
+              horizontalHinge: activeFold,
+            );
+            snappings = [lowerSnap, 0.95];
+          } else if (popupWithKeyboard == false &&
+              fullSnap == false &&
+              getIsFullScreen(context) == false &&
+              deviceAspectRatio > 2) {
+            snappings = [0.6, 1];
+          } else {
+            snappings = [0.95, 1];
+          }
+          return SnapSpec(
+            snap: snap,
+            // Max snapping when on-screen keyboard because the keyboard takes up screen space!
+            snappings: snappings,
+            positioning: SnapPositioning.relativeToAvailableSpace,
+          );
+        }(),
         customBuilder: customBuilder != null
             ? (context, controller, state) {
                 if (checkIfDefaultThemeData(themeContext)) themeContext = null;

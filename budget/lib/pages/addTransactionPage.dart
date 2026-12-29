@@ -47,6 +47,7 @@ import 'package:budget/widgets/transactionEntry/transactionEntry.dart';
 import 'package:budget/widgets/transactionEntry/transactionEntryTypeButton.dart';
 import 'package:budget/widgets/transactionEntry/transactionLabel.dart';
 import 'package:budget/widgets/util/contextMenu.dart';
+import 'package:budget/widgets/util/foldableLayout.dart';
 import 'package:budget/widgets/util/showDatePicker.dart';
 import 'package:budget/widgets/viewAllTransactionsButton.dart';
 import 'package:drift/drift.dart' hide Column;
@@ -1200,13 +1201,12 @@ class _AddTransactionPageState extends State<AddTransactionPage>
       ],
     );
 
-    Widget transactionDetailsParameters = Flexible(
-      child: Container(
-        constraints: BoxConstraints(maxWidth: 900),
-        child: FractionallySizedBox(
-          widthFactor: enableDoubleColumn(context) == false ? 1 : 0.95,
-          child: Column(
-            children: [
+    Widget transactionDetailsParameters = Container(
+      constraints: BoxConstraints(maxWidth: 900),
+      child: FractionallySizedBox(
+        widthFactor: enableDoubleColumn(context) == false ? 1 : 0.95,
+        child: Column(
+          children: [
               Container(height: 10),
               Padding(
                 padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
@@ -1866,8 +1866,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
             ],
           ),
         ),
-      ),
-    );
+      );
 
     bool enableBalanceTransferTab = widget.transaction == null &&
         Provider.of<AllWallets>(context).indexedByPk.keys.length > 1;
@@ -2231,89 +2230,98 @@ class _AddTransactionPageState extends State<AddTransactionPage>
         staticOverlay: Align(
           alignment: AlignmentDirectional.bottomCenter,
           child: AddGradientOnTop(
-            child: Row(
-              children: [
-                Expanded(
-                  child: selectedCategory == null
-                      ? Button(
-                          hasBottomExtraSafeArea: true,
-                          label: "select-category".tr(),
-                          onTap: () {
-                            selectCategorySequence(
-                              context,
-                              selectedCategory: selectedCategory,
-                              setSelectedCategory: setSelectedCategory,
-                              selectedSubCategory: selectedSubCategory,
-                              setSelectedSubCategory: setSelectedSubCategory,
-                              skipIfSet: false,
-                              selectedIncomeInitial: selectedIncome,
-                            );
-                          },
-                        )
-                      : selectedAmount == null
+            child: Center(
+              heightFactor: 1.0,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: getIsFullScreen(context) ? 640 : double.infinity,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: selectedCategory == null
                           ? Button(
                               hasBottomExtraSafeArea: true,
-                              label: "enter-amount".tr(),
+                              label: "select-category".tr(),
                               onTap: () {
-                                selectAmountPopup();
+                                selectCategorySequence(
+                                  context,
+                                  selectedCategory: selectedCategory,
+                                  setSelectedCategory: setSelectedCategory,
+                                  selectedSubCategory: selectedSubCategory,
+                                  setSelectedSubCategory:
+                                      setSelectedSubCategory,
+                                  skipIfSet: false,
+                                  selectedIncomeInitial: selectedIncome,
+                                );
                               },
                             )
-                          : Button(
-                              hasBottomExtraSafeArea: true,
-                              label: widget.transaction != null
-                                  ? "save-changes".tr()
-                                  : textAddTransaction ?? "",
-                              onTap: () async {
-                                bool result = await addTransaction();
-                                if (result) popRoute(context);
-                              },
-                            ),
-                ),
-                AnimatedSizeSwitcher(
-                  clipBehavior: Clip.none,
-                  child: widget.transaction != null && selectedType != null
-                      ? Container(
-                          key: ValueKey(1),
-                          padding: EdgeInsetsDirectional.only(start: 5),
-                          child: Button(
-                            hasBottomExtraSafeArea: true,
-                            color: isTransactionActionDealtWith(
-                                    createTransaction())
-                                ? Theme.of(context)
-                                    .colorScheme
-                                    .tertiaryContainer
-                                : null,
-                            textColor: isTransactionActionDealtWith(
-                                    createTransaction())
-                                ? Theme.of(context)
-                                    .colorScheme
-                                    .onTertiaryContainer
-                                : null,
-                            label: widget.transaction != null
-                                ? getTransactionActionNameFromType(
-                                        createTransaction())
-                                    .tr()
-                                : "",
-                            onTap: () async {
-                              if (widget.transaction != null &&
-                                  selectedType != null) {
-                                await openTransactionActionFromType(
-                                  context,
-                                  createTransaction(),
-                                  runBefore: () async {
-                                    await addTransaction();
-                                    popRoute(context);
+                          : selectedAmount == null
+                              ? Button(
+                                  hasBottomExtraSafeArea: true,
+                                  label: "enter-amount".tr(),
+                                  onTap: () {
+                                    selectAmountPopup();
                                   },
-                                );
-                              }
-                            },
-                          ),
-                        )
-                      : Container(
-                          key: ValueKey(2),
-                        ),
+                                )
+                              : Button(
+                                  hasBottomExtraSafeArea: true,
+                                  label: widget.transaction != null
+                                      ? "save-changes".tr()
+                                      : textAddTransaction ?? "",
+                                  onTap: () async {
+                                    bool result = await addTransaction();
+                                    if (result) popRoute(context);
+                                  },
+                                ),
+                    ),
+                    AnimatedSizeSwitcher(
+                      clipBehavior: Clip.none,
+                      child: widget.transaction != null && selectedType != null
+                          ? Container(
+                              key: ValueKey(1),
+                              padding: EdgeInsetsDirectional.only(start: 5),
+                              child: Button(
+                                hasBottomExtraSafeArea: true,
+                                color: isTransactionActionDealtWith(
+                                        createTransaction())
+                                    ? Theme.of(context)
+                                        .colorScheme
+                                        .tertiaryContainer
+                                    : null,
+                                textColor: isTransactionActionDealtWith(
+                                        createTransaction())
+                                    ? Theme.of(context)
+                                        .colorScheme
+                                        .onTertiaryContainer
+                                    : null,
+                                label: widget.transaction != null
+                                    ? getTransactionActionNameFromType(
+                                            createTransaction())
+                                        .tr()
+                                    : "",
+                                onTap: () async {
+                                  if (widget.transaction != null &&
+                                      selectedType != null) {
+                                    await openTransactionActionFromType(
+                                      context,
+                                      createTransaction(),
+                                      runBefore: () async {
+                                        await addTransaction();
+                                        popRoute(context);
+                                      },
+                                    );
+                                  }
+                                },
+                              ),
+                            )
+                          : Container(
+                              key: ValueKey(2),
+                            ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -2322,37 +2330,31 @@ class _AddTransactionPageState extends State<AddTransactionPage>
               ? transactionAmountAndCategoryHeader
               : SizedBox.shrink(),
           enableDoubleColumn(context)
-              ? SizedBox(height: 50)
+              ? SizedBox(height: isFoldableUnfolded(context) ? 16 : 40)
               : SizedBox.shrink(),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              enableDoubleColumn(context) == false
-                  ? SizedBox.shrink()
-                  : Flexible(
-                      child: Container(
-                        constraints: BoxConstraints(maxWidth: 900),
-                        padding: const EdgeInsets.only(bottom: 80),
-                        child: Column(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsetsDirectional.symmetric(
-                                  horizontal: 13),
-                              child: ClipRRect(
-                                child: transactionAmountAndCategoryHeader,
-                                borderRadius:
-                                    BorderRadiusDirectional.circular(15),
-                              ),
-                            ),
-                            transactionTextInput,
-                          ],
+          enableDoubleColumn(context)
+              ? FoldableTwoPane(
+                  defaultGap: 12,
+                  maxPaneWidth: 900,
+                  startPane: Container(
+                    padding: const EdgeInsets.only(bottom: 80),
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsetsDirectional.symmetric(
+                              horizontal: 13),
+                          child: ClipRRect(
+                            child: transactionAmountAndCategoryHeader,
+                            borderRadius: BorderRadiusDirectional.circular(15),
+                          ),
                         ),
-                      ),
+                        transactionTextInput,
+                      ],
                     ),
-              transactionDetailsParameters,
-            ],
-          ),
+                  ),
+                  endPane: transactionDetailsParameters,
+                )
+              : transactionDetailsParameters,
         ],
       ),
     );

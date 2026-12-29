@@ -4,6 +4,7 @@ import 'package:budget/functions.dart';
 import 'package:budget/pages/addBudgetPage.dart';
 import 'package:budget/pages/editBudgetPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/foldableMetrics.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/widgets/util/keepAliveClientMixin.dart';
@@ -119,27 +120,38 @@ class _HomePageBudgetsState extends State<HomePageBudgets> {
                 Padding(
                   padding: const EdgeInsetsDirectional.only(bottom: 13),
                   child: getIsFullScreen(context)
-                      ? SizedBox(
-                          height: height,
-                          child: ListView(
-                            addAutomaticKeepAlives: true,
-                            clipBehavior: Clip.none,
-                            scrollDirection: Axis.horizontal,
-                            children: [
-                              for (Widget widget in budgetItems)
-                                Padding(
-                                  padding:
-                                      const EdgeInsetsDirectional.only(end: 7),
-                                  child: SizedBox(
-                                    width: 500,
-                                    child: widget,
-                                  ),
-                                )
-                            ],
-                            padding: EdgeInsetsDirectional.symmetric(
-                              horizontal: 10,
-                            ),
-                          ),
+                      ? LayoutBuilder(
+                          builder: (context, constraints) {
+                            final double cardWidth = computeAdaptiveCardWidth(
+                              containerWidth: constraints.maxWidth,
+                              maxCardWidth: 500,
+                              minCardWidth: 280,
+                              horizontalPadding: 20,
+                              itemSpacing: 7,
+                            );
+                            return SizedBox(
+                              height: height,
+                              child: ListView(
+                                addAutomaticKeepAlives: true,
+                                clipBehavior: Clip.none,
+                                scrollDirection: Axis.horizontal,
+                                children: [
+                                  for (Widget widget in budgetItems)
+                                    Padding(
+                                      padding: const EdgeInsetsDirectional.only(
+                                          end: 7),
+                                      child: SizedBox(
+                                        width: cardWidth,
+                                        child: widget,
+                                      ),
+                                    )
+                                ],
+                                padding: EdgeInsetsDirectional.symmetric(
+                                  horizontal: 10,
+                                ),
+                              ),
+                            );
+                          },
                         )
                       : CarouselSlider(
                           options: CarouselOptions(

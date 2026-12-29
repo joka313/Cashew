@@ -1,3 +1,5 @@
+import 'package:budget/struct/foldableMetrics.dart';
+import 'package:budget/widgets/util/foldableLayout.dart';
 import 'package:flutter/material.dart';
 import 'package:sliver_tools/sliver_tools.dart';
 
@@ -7,7 +9,8 @@ class SliverStickyHeaderIfTall extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MediaQuery.sizeOf(context).height > 800
+    return MediaQuery.sizeOf(context).height >= 680 &&
+            getFoldablePosture(context) != FoldablePosture.tabletop
         ? SliverPinnedHeader(
             child: Container(
                 color: Theme.of(context).colorScheme.background, child: child))

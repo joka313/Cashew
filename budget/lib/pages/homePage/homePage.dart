@@ -38,6 +38,7 @@ import 'package:budget/widgets/scrollbarWrap.dart';
 import 'package:budget/widgets/slidingSelectorIncomeExpense.dart';
 import 'package:budget/widgets/linearGradientFadedEdges.dart';
 import 'package:budget/widgets/pullDownToRefreshSync.dart';
+import 'package:budget/widgets/util/foldableLayout.dart';
 import 'package:budget/widgets/util/rightSideClipper.dart';
 import 'package:flutter/services.dart';
 import 'package:budget/widgets/util/checkWidgetLaunch.dart';
@@ -351,56 +352,48 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                     ],
                     // Full screen bottom split section
                     if (enableDoubleColumn(context) == true)
-                      LayoutBuilder(builder: (context, constraints) {
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      FoldableTwoPane(
+                        defaultGap: 6,
+                        startPane: Column(
                           children: [
-                            Flexible(
-                              child: Column(
-                                children: [
-                                  for (String sectionKey in appStateSettings[
-                                      "homePageOrderFullScreen"])
-                                    if (homePageSectionsFullScreenLeft
-                                        .contains(sectionKey))
-                                      LinearGradientFadedEdges(
-                                        enableStart: false,
-                                        enableBottom: false,
-                                        enableTop: false,
-                                        child: ClipRRect(
-                                          clipper: RightSideClipper(),
-                                          child: homePageSections[sectionKey] ??
-                                              SizedBox.shrink(),
-                                        ),
-                                      ),
-                                ],
-                              ),
-                            ),
-                            Flexible(
-                              child: Column(
-                                children: [
-                                  for (String sectionKey in appStateSettings[
-                                      "homePageOrderFullScreen"])
-                                    if (homePageSectionsFullScreenRight
-                                        .contains(sectionKey))
-                                      LinearGradientFadedEdges(
-                                        enableEnd: false,
-                                        enableBottom: false,
-                                        enableTop: false,
-                                        child: ClipRRect(
-                                          clipper: RightSideClipper(),
-                                          child: homePageSections[sectionKey] ??
-                                              SizedBox.shrink(),
-                                        ),
-                                      ),
-                                ],
-                              ),
-                            ),
+                            for (String sectionKey in appStateSettings[
+                                "homePageOrderFullScreen"])
+                              if (homePageSectionsFullScreenLeft
+                                  .contains(sectionKey))
+                                LinearGradientFadedEdges(
+                                  enableStart: false,
+                                  enableBottom: false,
+                                  enableTop: false,
+                                  child: ClipRRect(
+                                    clipper: RightSideClipper(),
+                                    child: homePageSections[sectionKey] ??
+                                        SizedBox.shrink(),
+                                  ),
+                                ),
                           ],
-                        );
-                      }),
+                        ),
+                        endPane: Column(
+                          children: [
+                            for (String sectionKey in appStateSettings[
+                                "homePageOrderFullScreen"])
+                              if (homePageSectionsFullScreenRight
+                                  .contains(sectionKey))
+                                LinearGradientFadedEdges(
+                                  enableEnd: false,
+                                  enableBottom: false,
+                                  enableTop: false,
+                                  child: ClipRRect(
+                                    clipper: RightSideClipper(),
+                                    child: homePageSections[sectionKey] ??
+                                        SizedBox.shrink(),
+                                  ),
+                                ),
+                          ],
+                        ),
+                      ),
                     SizedBox(
                       height: enableDoubleColumn(context) == true
-                          ? 40
+                          ? 84 + MediaQuery.viewPaddingOf(context).bottom
                           : (areAllDisabledAfterTransactionsList(
                                       homePageSections)
                                   ? 25

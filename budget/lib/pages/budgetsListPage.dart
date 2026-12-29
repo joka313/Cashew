@@ -105,8 +105,8 @@ class BudgetsListPageState extends State<BudgetsListPage> {
                 sliver: enableDoubleColumn(context)
                     ? SliverGrid(
                         gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 600.0,
-                          mainAxisExtent: 190,
+                          maxCrossAxisExtent: 480.0,
+                          mainAxisExtent: 195,
                           mainAxisSpacing: 15.0,
                           crossAxisSpacing: 15.0,
                           childAspectRatio: 5,

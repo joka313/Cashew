@@ -429,6 +429,7 @@ class SettingsPageFrameworkState extends State<SettingsPageFramework> {
     return PageFramework(
       title: "settings".tr(),
       dragDownToDismiss: true,
+      horizontalPaddingConstrained: true,
       listWidgets: [SettingsPageContent()],
     );
   }

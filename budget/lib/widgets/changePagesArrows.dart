@@ -1,3 +1,4 @@
+import 'package:budget/struct/foldableMetrics.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:flutter/material.dart';
@@ -14,10 +15,13 @@ class ChangePagesArrows extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool showArrows = getIsFullScreen(context) &&
+        getHorizontalPaddingConstrained(context) >=
+            kDesktopArrowsMinHorizontalPadding;
     return Stack(
       children: [
         child,
-        getIsFullScreen(context) == false
+        !showArrows
             ? SizedBox.shrink()
             : Padding(
                 padding: const EdgeInsetsDirectional.all(8.0),
@@ -34,7 +38,7 @@ class ChangePagesArrows extends StatelessWidget {
                       onPressed: onArrowLeft),
                 ),
               ),
-        getIsFullScreen(context) == false
+        !showArrows
             ? SizedBox.shrink()
             : Padding(
                 padding: const EdgeInsetsDirectional.all(8.0),

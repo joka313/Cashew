@@ -1,0 +1,64 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: budget
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.19.6
+          cache: true
+
+      - run: flutter --version
+
+      - run: flutter pub get
+
+      - run: flutter test test/foldable_layout_test.dart
+
+      - run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cashew-android-apk
+          path: budget/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish latest APK release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk Cashew.apk
+          TAG="latest-apk"
+          NOTES="Foldable-optimized Android APK built from commit ${{ github.sha }}."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Cashew.apk --clobber
+            gh release edit "$TAG" --title "Cashew Android APK (Latest)" --notes "$NOTES"
+          else
+            gh release create "$TAG" Cashew.apk \
+              --target "${{ github.sha }}" \
+              --title "Cashew Android APK (Latest)" \
+              --notes "$NOTES"
+          fi

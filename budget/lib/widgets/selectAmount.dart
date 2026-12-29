@@ -6,6 +6,7 @@ import 'package:budget/functions.dart';
 import 'package:budget/pages/addWalletPage.dart';
 import 'package:budget/pages/editWalletsPage.dart';
 import 'package:budget/pages/settingsPage.dart';
+import 'package:budget/struct/foldableMetrics.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/button.dart';
@@ -15,6 +16,7 @@ import 'package:budget/widgets/selectChips.dart';
 import 'package:budget/widgets/tappable.dart';
 import 'package:budget/widgets/textWidgets.dart';
 import 'package:budget/widgets/util/contextMenu.dart';
+import 'package:budget/widgets/util/foldableLayout.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/number_symbols_data.dart';
@@ -891,38 +893,45 @@ class _SelectAmountState extends State<SelectAmount> {
               if (widget.hideNextButton == false)
                 Padding(
                   padding: widget.padding,
-                  child: AnimatedSwitcher(
-                    duration: Duration(milliseconds: 500),
-                    child: widget.allowZero || (amount != "" && amount != "0")
-                        ? Button(
-                            key: Key("addSuccess"),
-                            label: widget.nextLabel ?? "",
-                            width: MediaQuery.sizeOf(context).width,
-                            onTap: () {
-                              if (widget.allowZero && amount == "") {
-                                widget.setSelectedAmount(0, "");
-                              }
-                              if (widget.next != null) {
-                                widget.next!();
-                              }
-                              if (widget.popWithAmount) {
-                                popRoute(
-                                    context,
-                                    (amount == ""
-                                        ? 0
-                                        : includesOperations(amount, false)
-                                            ? calculateResult(amount)
-                                            : double.tryParse(amount) ?? 0));
-                              }
-                            },
-                          )
-                        : Button(
-                            key: Key("addNoSuccess"),
-                            label: widget.nextLabel ?? "",
-                            width: MediaQuery.sizeOf(context).width,
-                            onTap: () {},
-                            color: Colors.grey,
-                          ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 400),
+                      child: AnimatedSwitcher(
+                        duration: Duration(milliseconds: 500),
+                        child: widget.allowZero ||
+                                (amount != "" && amount != "0")
+                            ? Button(
+                                key: Key("addSuccess"),
+                                label: widget.nextLabel ?? "",
+                                width: MediaQuery.sizeOf(context).width,
+                                onTap: () {
+                                  if (widget.allowZero && amount == "") {
+                                    widget.setSelectedAmount(0, "");
+                                  }
+                                  if (widget.next != null) {
+                                    widget.next!();
+                                  }
+                                  if (widget.popWithAmount) {
+                                    popRoute(
+                                        context,
+                                        (amount == ""
+                                            ? 0
+                                            : includesOperations(amount, false)
+                                                ? calculateResult(amount)
+                                                : double.tryParse(amount) ??
+                                                    0));
+                                  }
+                                },
+                              )
+                            : Button(
+                                key: Key("addNoSuccess"),
+                                label: widget.nextLabel ?? "",
+                                width: MediaQuery.sizeOf(context).width,
+                                onTap: () {},
+                                color: Colors.grey,
+                              ),
+                      ),
+                    ),
                   ),
                 )
             ],
@@ -960,11 +969,16 @@ class NumberPadAmount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool compactPad =
+        getFoldablePosture(context) == FoldablePosture.tabletop ||
+            MediaQuery.sizeOf(context).height < 540;
+    final double keyHeight = compactPad ? 48.0 : 60.0;
     NumberPadFormat selectedFormat = format ?? getNumberPadFormat();
     Widget row123 = Row(
       textDirection: ui.TextDirection.ltr,
       children: [
         CalculatorButton(
+          height: keyHeight,
           disabled: !canChange(),
           label: "1",
           editAmount: () {
@@ -972,12 +986,14 @@ class NumberPadAmount extends StatelessWidget {
           },
         ),
         CalculatorButton(
+            height: keyHeight,
             disabled: !canChange(),
             label: "2",
             editAmount: () {
               addToAmount("2");
             }),
         CalculatorButton(
+            height: keyHeight,
             disabled: !canChange(),
             label: "3",
             editAmount: () {
@@ -989,18 +1005,21 @@ class NumberPadAmount extends StatelessWidget {
       textDirection: ui.TextDirection.ltr,
       children: [
         CalculatorButton(
+            height: keyHeight,
             disabled: !canChange(),
             label: "4",
             editAmount: () {
               addToAmount("4");
             }),
         CalculatorButton(
+            height: keyHeight,
             disabled: !canChange(),
             label: "5",
             editAmount: () {
               addToAmount("5");
             }),
         CalculatorButton(
+            height: keyHeight,
             disabled: !canChange(),
             label: "6",
             editAmount: () {
@@ -1012,18 +1031,21 @@ class NumberPadAmount extends StatelessWidget {
       textDirection: ui.TextDirection.ltr,
       children: [
         CalculatorButton(
+            height: keyHeight,
             disabled: !canChange(),
             label: "7",
             editAmount: () {
               addToAmount("7");
             }),
         CalculatorButton(
+            height: keyHeight,
             disabled: !canChange(),
             label: "8",
             editAmount: () {
               addToAmount("8");
             }),
         CalculatorButton(
+            height: keyHeight,
             disabled: !canChange(),
             label: "9",
             editAmount: () {
@@ -1083,6 +1105,7 @@ class NumberPadAmount extends StatelessWidget {
                               textDirection: ui.TextDirection.ltr,
                               children: [
                                 CalculatorButton(
+                                  height: keyHeight,
                                   disabled:
                                       enableDecimal == false || !canChange(),
                                   label: getDecimalSeparator(),
@@ -1091,6 +1114,7 @@ class NumberPadAmount extends StatelessWidget {
                                   },
                                 ),
                                 CalculatorButton(
+                                    height: keyHeight,
                                     disabled: !canChange(),
                                     label: "0",
                                     editAmount: () {
@@ -1100,6 +1124,7 @@ class NumberPadAmount extends StatelessWidget {
                                   if (appStateSettings["extraZerosButton"] !=
                                       null)
                                     CalculatorButton(
+                                        height: keyHeight,
                                         disabled: !canChange(),
                                         label: appStateSettings[
                                             "extraZerosButton"],
@@ -1111,6 +1136,7 @@ class NumberPadAmount extends StatelessWidget {
                                         null ||
                                     enableCalculator == false)
                                   CalculatorButton(
+                                    height: keyHeight,
                                     label: "<",
                                     editAmount: () {
                                       removeToAmount();
@@ -1135,8 +1161,8 @@ class NumberPadAmount extends StatelessWidget {
                                     height:
                                         appStateSettings["extraZerosButton"] !=
                                                 null
-                                            ? 60 * 4 / 5
-                                            : 60,
+                                            ? keyHeight * 4 / 5
+                                            : keyHeight,
                                     label: "÷",
                                     editAmount: () {
                                       addToAmount("÷");
@@ -1151,8 +1177,8 @@ class NumberPadAmount extends StatelessWidget {
                                     height:
                                         appStateSettings["extraZerosButton"] !=
                                                 null
-                                            ? 60 * 4 / 5
-                                            : 60,
+                                            ? keyHeight * 4 / 5
+                                            : keyHeight,
                                     label: "×",
                                     editAmount: () {
                                       addToAmount("×");
@@ -1167,8 +1193,8 @@ class NumberPadAmount extends StatelessWidget {
                                     height:
                                         appStateSettings["extraZerosButton"] !=
                                                 null
-                                            ? 60 * 4 / 5
-                                            : 60,
+                                            ? keyHeight * 4 / 5
+                                            : keyHeight,
                                     label: "-",
                                     editAmount: () {
                                       addToAmount("-");
@@ -1183,8 +1209,8 @@ class NumberPadAmount extends StatelessWidget {
                                     height:
                                         appStateSettings["extraZerosButton"] !=
                                                 null
-                                            ? 60 * 4 / 5
-                                            : 60,
+                                            ? keyHeight * 4 / 5
+                                            : keyHeight,
                                     label: "+",
                                     editAmount: () {
                                       addToAmount("+");
@@ -1200,8 +1226,8 @@ class NumberPadAmount extends StatelessWidget {
                                       height: appStateSettings[
                                                   "extraZerosButton"] !=
                                               null
-                                          ? 60 * 4 / 5
-                                          : 60,
+                                          ? keyHeight * 4 / 5
+                                          : keyHeight,
                                       label: "<",
                                       editAmount: () {
                                         removeToAmount();
@@ -1509,26 +1535,31 @@ class _SelectAmountValueState extends State<SelectAmountValue> {
           enableCalculator: false,
         ),
         Container(height: 15),
-        AnimatedSwitcher(
-          duration: Duration(milliseconds: 500),
-          child: amount != "" || widget.allowZero
-              ? Button(
-                  key: Key("addSuccess"),
-                  label: widget.nextLabel ?? "",
-                  width: MediaQuery.sizeOf(context).width,
-                  onTap: () {
-                    if (widget.next != null) {
-                      widget.next!();
-                    }
-                  },
-                )
-              : Button(
-                  key: Key("addNoSuccess"),
-                  label: widget.nextLabel ?? "",
-                  width: MediaQuery.sizeOf(context).width,
-                  onTap: () {},
-                  color: Colors.grey,
-                ),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: AnimatedSwitcher(
+              duration: Duration(milliseconds: 500),
+              child: amount != "" || widget.allowZero
+                  ? Button(
+                      key: Key("addSuccess"),
+                      label: widget.nextLabel ?? "",
+                      width: MediaQuery.sizeOf(context).width,
+                      onTap: () {
+                        if (widget.next != null) {
+                          widget.next!();
+                        }
+                      },
+                    )
+                  : Button(
+                      key: Key("addNoSuccess"),
+                      label: widget.nextLabel ?? "",
+                      width: MediaQuery.sizeOf(context).width,
+                      onTap: () {},
+                      color: Colors.grey,
+                    ),
+            ),
+          ),
         )
       ],
     );

@@ -47,6 +47,7 @@ class _LineChart extends StatefulWidget {
 class _LineChartState extends State<_LineChart> with WidgetsBindingObserver {
   bool loaded = false;
   double extraHorizontalPadding = 10;
+  double _availableWidth = 0;
   @override
   void initState() {
     super.initState();
@@ -62,13 +63,18 @@ class _LineChartState extends State<_LineChart> with WidgetsBindingObserver {
     return Padding(
       padding: EdgeInsets.only(
           right: 15 + extraHorizontalPadding, top: 8, bottom: 0),
-      child: GestureDetector(
-        child: LineChart(
-          data,
-          duration: const Duration(milliseconds: 2000),
-          curve: Curves.fastLinearToSlowEaseIn,
-          chartRendererKey: ValueKey(1),
-        ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          _availableWidth = constraints.maxWidth;
+          return GestureDetector(
+            child: LineChart(
+              data,
+              duration: const Duration(milliseconds: 2000),
+              curve: Curves.fastLinearToSlowEaseIn,
+              chartRendererKey: ValueKey(1),
+            ),
+          );
+        },
       ),
     );
   }
@@ -201,9 +207,9 @@ class _LineChartState extends State<_LineChart> with WidgetsBindingObserver {
               );
             },
             reservedSize: 28,
-            interval: widget.maxPair.x / (getIsFullScreen(context) ? 6 : 4) == 0
+            interval: widget.maxPair.x / (_availableWidth >= 460 ? 6 : 4) == 0
                 ? 5
-                : widget.maxPair.x / (getIsFullScreen(context) ? 6 : 4),
+                : widget.maxPair.x / (_availableWidth >= 460 ? 6 : 4),
           ),
         ),
         leftTitles: AxisTitles(
@@ -413,12 +419,12 @@ class _LineChartState extends State<_LineChart> with WidgetsBindingObserver {
         // If the interval is equal to a really small number (almost 0, it freezes the app!)
         verticalInterval: double.parse(
                     (((widget.maxPair.x).abs() + (widget.minPair.x).abs()) /
-                            (getIsFullScreen(context) ? 6 : 4))
+                            (_availableWidth >= 460 ? 6 : 4))
                         .toStringAsFixed(5)) ==
                 0
             ? 5
             : ((widget.maxPair.x).abs() + (widget.minPair.x).abs()) /
-                (getIsFullScreen(context) ? 6 : 4),
+                (_availableWidth >= 460 ? 6 : 4),
         // This interval needs more work, maybe follow the one from budgetHistoryLineGraph.dart
         // horizontalInterval:
         //     ((widget.maxPair.y).abs() + (widget.minPair.y).abs()) /

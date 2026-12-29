@@ -226,7 +226,7 @@ class ObjectiveList extends StatelessWidget {
           sliver: enableDoubleColumn(context)
               ? SliverGrid(
                   gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 500.0,
+                    maxCrossAxisExtent: 440.0,
                     mainAxisExtent: 160,
                     mainAxisSpacing:
                         getPlatform() == PlatformOS.isIOS ? 0 : 15.0,

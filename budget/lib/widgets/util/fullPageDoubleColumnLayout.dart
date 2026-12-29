@@ -1,4 +1,5 @@
 import 'package:budget/functions.dart';
+import 'package:budget/widgets/util/foldableLayout.dart';
 import 'package:flutter/material.dart';
 
 class FullPageDoubleColumnLayout extends StatelessWidget {
@@ -32,29 +33,14 @@ class FullPageDoubleColumnLayout extends StatelessWidget {
           padding: EdgeInsetsDirectional.only(top: totalHeaderHeight),
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: 1600),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      Flexible(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: 700),
-                          child: leftWidget,
-                        ),
-                      ),
-                      Flexible(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: 700),
-                          child: rightWidget,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            child: FoldableTwoPane(
+              allowTabletopSplit: true,
+              topOffset: totalHeaderHeight,
+              defaultGap: 8,
+              maxPaneWidth: 700,
+              rowCrossAxisAlignment: CrossAxisAlignment.stretch,
+              startPane: leftWidget,
+              endPane: rightWidget,
             ),
           ),
         ),

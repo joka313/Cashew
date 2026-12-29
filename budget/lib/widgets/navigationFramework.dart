@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:animations/animations.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/database/initializeDefaultDatabase.dart';
@@ -67,6 +69,7 @@ import 'package:budget/widgets/tappable.dart';
 import 'package:budget/widgets/transactionEntry/transactionEntry.dart';
 import 'package:budget/widgets/transactionEntry/transactionLabel.dart';
 import 'package:budget/widgets/util/checkWidgetLaunch.dart';
+import 'package:budget/widgets/util/foldableLayout.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -467,6 +470,23 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework>
   }
 
   @override
+  void didUpdateWidget(covariant PageNavigationFramework oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final bool wasRail = oldWidget.widthSideNavigationBar > 0;
+    final bool isRail = widget.widthSideNavigationBar > 0;
+    if (!wasRail && isRail) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        sidebarStateKey.currentState?.setSelectedIndex(currentPage);
+      });
+    } else if (wasRail && !isRail) {
+      resetMediumSidebarExpanded();
+      if (currentPage == 4) {
+        currentPage = 3;
+      }
+    }
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -517,10 +537,12 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework>
         child: Padding(
           padding: EdgeInsetsDirectional.only(
             bottom: getIsFullScreen(context)
-                ? 15
+                ? getBottomInsetOfFAB(context)
                 : getHeightNavigationSidebar(context) + 12,
             start: getIsFullScreen(context) ? 0 : 16,
-            end: getIsFullScreen(context) ? 15 : 0,
+            end: getIsFullScreen(context)
+                ? max(15.0, MediaQuery.viewPaddingOf(context).right + 15.0)
+                : 0,
           ),
           child: AnimateFAB(
             key: ValueKey(1),

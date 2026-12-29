@@ -6,6 +6,7 @@ import 'package:budget/widgets/openContainerNavigation.dart';
 import 'package:budget/widgets/outlinedButtonStacked.dart';
 import 'package:budget/widgets/tappable.dart';
 import 'package:budget/widgets/textWidgets.dart';
+import 'package:budget/widgets/util/foldableLayout.dart';
 import 'package:flutter/material.dart';
 
 class AddFAB extends StatelessWidget {
@@ -28,6 +29,7 @@ class AddFAB extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isPhone = getIsFullScreen(context) == false;
+    final bool isFoldable = !isPhone && isFoldableUnfolded(context);
     return FAB(
       colorIcon: colorIcon ??
           (isPhone ? Theme.of(context).colorScheme.onSecondaryContainer : null),
@@ -39,8 +41,8 @@ class AddFAB extends StatelessWidget {
           : Icons.add_rounded,
       openPage: openPage,
       onTap: onTap,
-      fabSize: isPhone ? 56 : 70,
-      borderRadius: isPhone ? 16 : 22,
+      fabSize: isPhone ? 56 : (isFoldable ? 60 : 70),
+      borderRadius: isPhone ? 16 : (isFoldable ? 18 : 22),
       onLongPress: () {
         openBottomSheet(
           context,

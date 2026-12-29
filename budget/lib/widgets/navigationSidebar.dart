@@ -3,6 +3,7 @@ import 'package:budget/main.dart';
 import 'package:budget/pages/editCategoriesPage.dart';
 import 'package:budget/pages/exchangeRatesPage.dart';
 import 'package:budget/struct/defaultPreferences.dart';
+import 'package:budget/struct/foldableMetrics.dart';
 import 'package:budget/struct/navBarIconsData.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
@@ -11,6 +12,7 @@ import 'package:budget/widgets/navigationFramework.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:budget/widgets/tappable.dart';
 import 'package:budget/widgets/timeDigits.dart';
+import 'package:budget/widgets/util/foldableLayout.dart';
 import 'package:budget/widgets/util/showDatePicker.dart';
 import 'package:budget/widgets/textWidgets.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -21,18 +23,12 @@ import 'package:timer_builder/timer_builder.dart';
 
 // returns 0 if no navigation sidebar should be shown
 double getWidthNavigationSidebar(BuildContext context) {
-  double screenPercent = 0.3;
-  double maxWidthNavigation = 270;
-  double minScreenWidth = 700;
-
-  if (MediaQuery.sizeOf(context).width < minScreenWidth) return 0;
-  if (appStateSettings["expandedNavigationSidebar"] == false) {
-    return 70 + MediaQuery.viewPaddingOf(context).left;
-  }
-  return (MediaQuery.sizeOf(context).width * screenPercent > maxWidthNavigation
-          ? maxWidthNavigation
-          : MediaQuery.sizeOf(context).width * screenPercent) +
-      MediaQuery.viewPaddingOf(context).left;
+  return computeSidebarWidth(
+    width: MediaQuery.sizeOf(context).width,
+    leftPadding: MediaQuery.viewPaddingOf(context).left,
+    mediumExpanded: mediumNavigationSidebarExpanded,
+    desktopExpanded: appStateSettings["expandedNavigationSidebar"] == true,
+  );
 }
 
 double getHeightNavigationSidebar(context) {
@@ -46,17 +42,16 @@ double getHeightNavigationSidebar(context) {
 }
 
 double getBottomInsetOfFAB(context) {
-  if (MediaQuery.viewPaddingOf(context).bottom <= 15) {
-    return 15;
-  } else {
-    return MediaQuery.viewPaddingOf(context).bottom;
-  }
+  return MediaQuery.viewPaddingOf(context).bottom + 15;
 }
 
 bool enableDoubleColumn(context) {
-  // double minScreenWidth = 1000;
-  double minScreenWidth = 750 + getWidthNavigationSidebar(context);
-  return MediaQuery.sizeOf(context).width > minScreenWidth ? true : false;
+  final Size size = MediaQuery.sizeOf(context);
+  return computeEnableDoubleColumn(
+    width: size.width,
+    height: size.height,
+    sidebarWidth: getWidthNavigationSidebar(context),
+  );
 }
 
 class NavigationSidebar extends StatefulWidget {
@@ -88,6 +83,11 @@ class NavigationSidebarState extends State<NavigationSidebar> {
     if (widthNavigationSidebar <= 0) {
       return SizedBox.shrink();
     }
+    final bool isExpanded = isNavigationSidebarExpanded(context);
+    final Duration railDuration =
+        appStateSettings["appAnimations"] != AppAnimations.all.index
+            ? Duration.zero
+            : Duration(milliseconds: 350);
     // print(selectedIndex);
     return Listener(
       onPointerDown: (_) {
@@ -96,22 +96,21 @@ class NavigationSidebarState extends State<NavigationSidebar> {
         ContextMenuController.removeAny();
       },
       child: AnimatedContainer(
-        duration: appStateSettings["appAnimations"] != AppAnimations.all.index
-            ? Duration.zero
-            : Duration(milliseconds: 1500),
-        curve: Curves.easeInOutCubicEmphasized,
-        width: getWidthNavigationSidebar(context),
+        duration: railDuration,
+        curve: Curves.easeOutCubic,
+        width: widthNavigationSidebar,
         child: Container(
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.background,
             border: BorderDirectional(
               end: BorderSide(
-                color: appStateSettings["materialYou"]
-                    ? dynamicPastel(context,
-                        Theme.of(context).colorScheme.secondaryContainer,
-                        amountLight: 0, amountDark: 0.6)
-                    : getColor(context, "lightDarkAccent"),
-                width: 3,
+                color: (appStateSettings["materialYou"]
+                        ? dynamicPastel(context,
+                            Theme.of(context).colorScheme.secondaryContainer,
+                            amountLight: 0, amountDark: 0.6)
+                        : getColor(context, "lightDarkAccent"))
+                    .withOpacity(0.7),
+                width: isExpanded ? 2 : 1,
               ),
             ),
           ),
@@ -146,44 +145,22 @@ class NavigationSidebarState extends State<NavigationSidebar> {
                               Opacity(
                                 opacity: 0.7,
                                 child: AnimatedPadding(
-                                  duration: appStateSettings["appAnimations"] !=
-                                          AppAnimations.all.index
-                                      ? Duration.zero
-                                      : Duration(milliseconds: 1500),
-                                  curve: Curves.easeInOutCubicEmphasized,
+                                  duration: railDuration,
+                                  curve: Curves.easeOutCubic,
                                   padding: EdgeInsetsDirectional.only(
-                                    bottom: appStateSettings[
-                                            "expandedNavigationSidebar"]
-                                        ? 0
-                                        : 5,
-                                    top: appStateSettings[
-                                            "expandedNavigationSidebar"]
-                                        ? 0
-                                        : 7,
-                                    start: appStateSettings[
-                                            "expandedNavigationSidebar"]
-                                        ? 0
-                                        : 7,
+                                    bottom: isExpanded ? 0 : 5,
+                                    top: isExpanded ? 0 : 7,
+                                    start: isExpanded ? 0 : 7,
                                   ),
                                   child: AnimatedRotation(
-                                    duration:
-                                        appStateSettings["appAnimations"] !=
-                                                AppAnimations.all.index
-                                            ? Duration.zero
-                                            : Duration(milliseconds: 1500),
-                                    turns: appStateSettings[
-                                            "expandedNavigationSidebar"]
-                                        ? 0
-                                        : -0.5,
-                                    curve: Curves.easeInOutCubicEmphasized,
+                                    duration: railDuration,
+                                    turns: isExpanded ? 0 : -0.5,
+                                    curve: Curves.easeOutCubic,
                                     child: IconButton(
                                       padding: EdgeInsetsDirectional.all(15),
                                       onPressed: () {
-                                        updateSettings(
-                                            "expandedNavigationSidebar",
-                                            !appStateSettings[
-                                                "expandedNavigationSidebar"],
-                                            updateGlobalState: true);
+                                        toggleNavigationSidebarExpanded(
+                                            context);
                                       },
                                       icon: Icon(
                                         appStateSettings["outlinedIcons"]
@@ -218,22 +195,11 @@ class NavigationSidebarState extends State<NavigationSidebar> {
                                           }
                                         },
                                         child: AnimatedPadding(
-                                          duration: appStateSettings[
-                                                      "appAnimations"] !=
-                                                  AppAnimations.all.index
-                                              ? Duration.zero
-                                              : Duration(milliseconds: 1500),
-                                          curve:
-                                              Curves.easeInOutCubicEmphasized,
+                                          duration: railDuration,
+                                          curve: Curves.easeOutCubic,
                                           padding: EdgeInsetsDirectional.only(
-                                            top: appStateSettings[
-                                                    "expandedNavigationSidebar"]
-                                                ? 12
-                                                : 0,
-                                            bottom: appStateSettings[
-                                                    "expandedNavigationSidebar"]
-                                                ? 18
-                                                : 0,
+                                            top: isExpanded ? 12 : 0,
+                                            bottom: isExpanded ? 18 : 0,
                                           ),
                                           child: SidebarClock(),
                                         ),
@@ -243,15 +209,9 @@ class NavigationSidebarState extends State<NavigationSidebar> {
                                 ],
                               ),
                               AnimatedContainer(
-                                duration: appStateSettings["appAnimations"] !=
-                                        AppAnimations.all.index
-                                    ? Duration.zero
-                                    : Duration(milliseconds: 1500),
-                                curve: Curves.easeInOutCubicEmphasized,
-                                height: appStateSettings[
-                                        "expandedNavigationSidebar"]
-                                    ? 40
-                                    : 0,
+                                duration: railDuration,
+                                curve: Curves.easeOutCubic,
+                                height: isExpanded ? 40 : 0,
                               ),
                               NavigationSidebarButtonWithNavBarIconData(
                                 navBarIconDataKey: "home",
@@ -299,7 +259,7 @@ class NavigationSidebarState extends State<NavigationSidebar> {
                             mainAxisAlignment: MainAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              SizedBox(height: 40),
+                              SizedBox(height: isExpanded ? 40 : 12),
                               GoogleAccountLoginButton(
                                 navigationSidebarButton: true,
                                 isButtonSelected: selectedIndex == 8,
@@ -345,9 +305,10 @@ class SidebarClock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return appStateSettings["expandedNavigationSidebar"]
+    final bool isExpanded = isNavigationSidebarExpanded(context);
+    return isExpanded
         ? Center(
-            key: ValueKey(appStateSettings["expandedNavigationSidebar"]),
+            key: ValueKey(isExpanded),
             child: MediaQuery(
               data: MediaQuery.of(context)
                   .copyWith(textScaler: TextScaler.linear(1.0)),
@@ -438,7 +399,7 @@ class SidebarClock extends StatelessWidget {
             ),
           )
         : Container(
-            key: ValueKey(appStateSettings["expandedNavigationSidebar"]),
+            key: ValueKey(isExpanded),
           );
   }
 }
@@ -476,6 +437,7 @@ class _SyncButtonState extends State<SyncButton> {
         },
       ),
     );
+    final bool isExpanded = isNavigationSidebarExpanded(context);
     return AnimatedExpanded(
       expand: !(appStateSettings["currentUserEmail"] == "" ||
           appStateSettings["backupSync"] == false),
@@ -495,9 +457,9 @@ class _SyncButtonState extends State<SyncButton> {
             }
           },
           // Do not use Animated Switcher because otherwise duplicate key!
-          child: appStateSettings["expandedNavigationSidebar"]
+          child: isExpanded
               ? Padding(
-                  key: ValueKey(appStateSettings["expandedNavigationSidebar"]),
+                  key: ValueKey(isExpanded),
                   padding: const EdgeInsetsDirectional.symmetric(
                       horizontal: 20, vertical: 13),
                   child: Row(
@@ -543,9 +505,9 @@ class _SyncButtonState extends State<SyncButton> {
                   ),
                 )
               : Padding(
-                  key: ValueKey(appStateSettings["expandedNavigationSidebar"]),
+                  key: ValueKey(isExpanded),
                   padding: const EdgeInsetsDirectional.symmetric(
-                      horizontal: 0, vertical: 13),
+                      horizontal: 0, vertical: 11),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [refreshButton],
@@ -583,18 +545,20 @@ class NavigationSidebarButtonWithNavBarIconData extends StatelessWidget {
   final bool useLongLabel;
   @override
   Widget build(BuildContext context) {
+    final int targetIndex =
+        navBarIconsData[navBarIconDataKey]!.navigationIndexedStackIndex;
+    final bool isSelected = navBarIconDataKey == "settings"
+        ? (currentPageIndex == 4 || currentPageIndex == 3)
+        : targetIndex == currentPageIndex;
     return NavigationSidebarButton(
       icon: navBarIconsData[navBarIconDataKey]!.iconData,
       label: useLongLabel == true
           ? navBarIconsData[navBarIconDataKey]!.labelLong.tr()
           : navBarIconsData[navBarIconDataKey]!.label.tr(),
-      isSelected:
-          navBarIconsData[navBarIconDataKey]!.navigationIndexedStackIndex ==
-              currentPageIndex,
+      isSelected: isSelected,
       onTap: () {
-        pageNavigationFrameworkKey.currentState!.changePage(
-            navBarIconsData[navBarIconDataKey]!.navigationIndexedStackIndex,
-            switchNavbar: true);
+        pageNavigationFrameworkKey.currentState!
+            .changePage(targetIndex, switchNavbar: true);
       },
       iconScale: navBarIconsData[navBarIconDataKey]?.iconScale ?? 1,
     );
@@ -623,6 +587,7 @@ class NavigationSidebarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isExpanded = isNavigationSidebarExpanded(context);
     Widget iconWidget = Transform.scale(
       scale: iconScale,
       child: Icon(
@@ -632,6 +597,71 @@ class NavigationSidebarButton extends StatelessWidget {
             : Theme.of(context).colorScheme.secondary,
       ),
     );
+    Widget button = Tappable(
+      key: ValueKey(isSelected),
+      borderRadius: getPlatform() == PlatformOS.isIOS ? 10 : 50,
+      color: isSelected
+          ? Theme.of(context).colorScheme.secondaryContainer
+          : null,
+      onTap: () {
+        if (popRoutes) {
+          // pop all routes without animation
+          navigatorKey.currentState!.pushAndRemoveUntil(
+              PageRouteBuilder(
+                pageBuilder: (context, animation1, animation2) => SizedBox(),
+                transitionDuration: Duration(seconds: 0),
+              ),
+              (route) => route.isFirst);
+          navigatorKey.currentState!.pop();
+        }
+        onTap();
+        if (popRoutes) {
+          collapseMediumSidebarIfNeeded(context);
+        }
+      },
+      child: AnimatedSizeSwitcher(
+        sizeDuration:
+            appStateSettings["appAnimations"] != AppAnimations.all.index
+                ? Duration.zero
+                : Duration(milliseconds: 300),
+        switcherDuration:
+            appStateSettings["appAnimations"] != AppAnimations.all.index
+                ? Duration.zero
+                : Duration(milliseconds: 250),
+        child: isExpanded
+            ? Padding(
+                key: ValueKey(isExpanded),
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: 20,
+                  vertical: 13,
+                ),
+                child: Row(
+                  children: [
+                    iconWidget,
+                    SizedBox(width: 15),
+                    Expanded(
+                      child: TextFont(
+                        text: label.capitalizeFirst,
+                        fontSize: 16,
+                      ),
+                    ),
+                    trailing,
+                  ],
+                ),
+              )
+            : Padding(
+                key: ValueKey(isExpanded),
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: 0,
+                  vertical: 11,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [iconWidget],
+                ),
+              ),
+      ),
+    );
     return Padding(
       padding:
           const EdgeInsetsDirectional.symmetric(horizontal: 5, vertical: 1),
@@ -639,71 +669,12 @@ class NavigationSidebarButton extends StatelessWidget {
         duration: appStateSettings["appAnimations"] != AppAnimations.all.index
             ? Duration.zero
             : Duration(milliseconds: 250),
-        child: Tappable(
-          key: ValueKey(isSelected),
-          borderRadius: getPlatform() == PlatformOS.isIOS ? 10 : 50,
-          color: isSelected
-              ? Theme.of(context).colorScheme.secondaryContainer
-              : null,
-          onTap: () {
-            if (popRoutes) {
-              // pop all routes without animation
-              navigatorKey.currentState!.pushAndRemoveUntil(
-                  PageRouteBuilder(
-                    pageBuilder: (context, animation1, animation2) =>
-                        SizedBox(),
-                    transitionDuration: Duration(seconds: 0),
-                  ),
-                  (route) => route.isFirst);
-              navigatorKey.currentState!.pop();
-            }
-            onTap();
-          },
-          child: AnimatedSizeSwitcher(
-            sizeDuration:
-                appStateSettings["appAnimations"] != AppAnimations.all.index
-                    ? Duration.zero
-                    : Duration(milliseconds: 800),
-            switcherDuration:
-                appStateSettings["appAnimations"] != AppAnimations.all.index
-                    ? Duration.zero
-                    : Duration(milliseconds: 250),
-            child: appStateSettings["expandedNavigationSidebar"]
-                ? Padding(
-                    key:
-                        ValueKey(appStateSettings["expandedNavigationSidebar"]),
-                    padding: EdgeInsetsDirectional.symmetric(
-                      horizontal: 20,
-                      vertical: 13,
-                    ),
-                    child: Row(
-                      children: [
-                        iconWidget,
-                        SizedBox(width: 15),
-                        Expanded(
-                          child: TextFont(
-                            text: label.capitalizeFirst,
-                            fontSize: 16,
-                          ),
-                        ),
-                        trailing,
-                      ],
-                    ),
-                  )
-                : Padding(
-                    key:
-                        ValueKey(appStateSettings["expandedNavigationSidebar"]),
-                    padding: EdgeInsetsDirectional.symmetric(
-                      horizontal: 0,
-                      vertical: 13,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [iconWidget],
-                    ),
-                  ),
-          ),
-        ),
+        child: isExpanded
+            ? button
+            : Tooltip(
+                message: label.capitalizeFirst,
+                child: button,
+              ),
       ),
     );
   }
@@ -722,6 +693,7 @@ class _EdiDatatButtonsState extends State<EditDataButtons> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isExpanded = isNavigationSidebarExpanded(context);
     return Column(
       children: [
         NavigationSidebarButton(
@@ -739,8 +711,8 @@ class _EdiDatatButtonsState extends State<EditDataButtons> {
             duration:
                 appStateSettings["appAnimations"] != AppAnimations.all.index
                     ? Duration.zero
-                    : Duration(milliseconds: 600),
-            curve: Curves.easeInOutCubicEmphasized,
+                    : Duration(milliseconds: 350),
+            curve: Curves.easeOutCubic,
             turns: showEditDataButtons ? 0 : -0.5,
             child: Icon(
               appStateSettings["outlinedIcons"]
@@ -752,15 +724,14 @@ class _EdiDatatButtonsState extends State<EditDataButtons> {
         AnimatedPadding(
           duration: appStateSettings["appAnimations"] != AppAnimations.all.index
               ? Duration.zero
-              : Duration(milliseconds: 1500),
-          curve: Curves.easeInOutCubicEmphasized,
-          padding: EdgeInsetsDirectional.only(
-              start: appStateSettings["expandedNavigationSidebar"] ? 8 : 0),
+              : Duration(milliseconds: 350),
+          curve: Curves.easeOutCubic,
+          padding: EdgeInsetsDirectional.only(start: isExpanded ? 8 : 0),
           child: AnimatedSizeSwitcher(
             sizeDuration:
                 appStateSettings["appAnimations"] != AppAnimations.all.index
                     ? Duration.zero
-                    : Duration(milliseconds: 800),
+                    : Duration(milliseconds: 300),
             switcherDuration:
                 appStateSettings["appAnimations"] != AppAnimations.all.index
                     ? Duration.zero

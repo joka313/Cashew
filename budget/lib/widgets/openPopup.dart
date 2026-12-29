@@ -1,12 +1,15 @@
 import 'package:budget/functions.dart';
+import 'package:budget/struct/foldableMetrics.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/globalSnackbar.dart';
 import 'package:budget/widgets/navigationFramework.dart';
+import 'package:budget/widgets/navigationSidebar.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:budget/widgets/openSnackbar.dart';
 import 'package:budget/widgets/tappable.dart';
 import 'package:budget/widgets/textInput.dart';
+import 'package:budget/widgets/util/foldableLayout.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -96,12 +99,33 @@ Future<T?> openPopup<T extends Object?>(
               amount: 0.25,
             )
           : Theme.of(context).colorScheme.onSecondaryContainer;
+      final FoldFeatureRect? activeFold = getActiveFoldFeatureRect(context);
+      final Size screenSize = MediaQuery.sizeOf(context);
+      final double sidebarWidth = getWidthNavigationSidebar(context);
+      EdgeInsets foldAvoidancePadding = EdgeInsets.zero;
+      if (activeFold != null &&
+          activeFold.isHorizontal &&
+          activeFold.top >= 220) {
+        foldAvoidancePadding = EdgeInsets.only(
+          bottom: screenSize.height - activeFold.top,
+        );
+      } else if (activeFold != null && activeFold.isVertical) {
+        final double localFoldRight =
+            (activeFold.right - sidebarWidth).clamp(0.0, screenSize.width);
+        if ((screenSize.width - sidebarWidth - localFoldRight) >= 280) {
+          foldAvoidancePadding = EdgeInsets.only(
+            left: localFoldRight,
+          );
+        }
+      }
       return WillPopScope(
         //Stop back button
         onWillPop: () async => barrierDismissible,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: getWidthBottomSheet(context)),
+        child: Padding(
+          padding: foldAvoidancePadding,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: getWidthBottomSheet(context)),
             child: Container(
               margin: EdgeInsets.only(
                 left: MediaQuery.paddingOf(context).left + 20,
@@ -298,7 +322,8 @@ Future<T?> openPopup<T extends Object?>(
             ),
           ),
         ),
-      );
+      ),
+    );
     },
   );
 }

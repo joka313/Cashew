@@ -14,6 +14,7 @@ import 'package:budget/widgets/transactionEntry/swipeToSelectTransactions.dart';
 import 'package:flutter/material.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/widgets/pullDownToRefreshSync.dart';
+import 'package:budget/widgets/util/foldableLayout.dart';
 import 'package:flutter/services.dart';
 
 ValueNotifier<bool> isSwipingToDismissPageDown = ValueNotifier<bool>(false);
@@ -646,7 +647,9 @@ class PageFrameworkState extends State<PageFramework>
             double iconPadding = 24;
             double iconInset = 7;
             // same as the FAB height
-            double height = getIsFullScreen(context) == false ? 60 : 70;
+            double height = getIsFullScreen(context) == false
+                ? 56
+                : (isFoldableUnfolded(context) ? 60 : 70);
             double borderRadius = getPlatform() == PlatformOS.isIOS ? 10 : 15;
             return Material(
               elevation: 10,
@@ -1336,8 +1339,10 @@ double getExpandedHeaderHeight(
     {bool? isHomePageSpace}) {
   if (expandedHeightPassed != null) return expandedHeightPassed;
   double height = MediaQuery.sizeOf(context).height;
-  bool useCompactHeader =
-      getPlatform() == PlatformOS.isIOS || getPlatform() == PlatformOS.web;
+  bool useCompactHeader = getPlatform() == PlatformOS.isIOS ||
+      getPlatform() == PlatformOS.web ||
+      isFoldableUnfolded(context) ||
+      height < 520;
 
   double minHeaderHeight = useCompactHeader
       ? isHomePageSpace == true

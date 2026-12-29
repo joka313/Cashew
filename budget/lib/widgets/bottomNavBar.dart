@@ -132,9 +132,13 @@ class BottomNavBarState extends State<BottomNavBar> {
       bottom: false,
       child: Padding(
         padding: EdgeInsetsDirectional.fromSTEB(14, 0, 14, bottomInset),
-        child: Container(
-          height: 64,
-          decoration: BoxDecoration(
+        child: Center(
+          heightFactor: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Container(
+              height: 64,
+              decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
             boxShadow: [
               BoxShadow(
@@ -223,7 +227,9 @@ class BottomNavBarState extends State<BottomNavBar> {
           ),
         ),
       ),
-    );
+    ),
+  ),
+  );
   }
 }
 
