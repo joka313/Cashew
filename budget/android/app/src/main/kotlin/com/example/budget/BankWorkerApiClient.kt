@@ -20,20 +20,20 @@ object BankWorkerApiClient {
     private const val CONNECT_TIMEOUT_MS = 5_000
     private const val READ_TIMEOUT_MS = 10_000
 
-    fun ingest(context: Context, parsed: ParsedBankNotification): IngestResponse? {
+    fun ingest(context: Context, tx: BankTxRecord): IngestResponse? {
         val baseUrl = CashewNativeStore.getWorkerUrl(context)
         val token = CashewNativeStore.getSyncToken(context)
         if (baseUrl.isEmpty() || token.isEmpty()) return null
 
         val body = JSONObject().apply {
-            put("gateway", parsed.gateway)
-            put("transferType", parsed.transferType)
-            put("amount", parsed.amount)
-            put("content", parsed.content)
-            put("description", "Android Notification (${parsed.packageName})")
-            put("transactionDate", parsed.transactionDate)
-            if (!parsed.referenceCode.isNullOrBlank()) {
-                put("referenceCode", parsed.referenceCode)
+            put("gateway", tx.gateway)
+            put("transferType", tx.transferType)
+            put("amount", tx.amount)
+            put("content", tx.content)
+            put("description", "Android Notification (${tx.gateway})")
+            put("transactionDate", tx.transactionDate)
+            if (!tx.referenceCode.isNullOrBlank()) {
+                put("referenceCode", tx.referenceCode)
             }
         }
 
@@ -43,7 +43,7 @@ object BankWorkerApiClient {
             val json = JSONObject(respStr)
             if (!json.optBoolean("ok", false)) return null
             val itemObj = json.optJSONObject("item") ?: return null
-            val fallbackCats = CashewNativeStore.getCategories(context, parsed.transferType)
+            val fallbackCats = CashewNativeStore.getCategories(context, tx.transferType)
             val txBase = BankTxRecord.fromJsonObject(itemObj, fallbackCats)
 
             val suggestions = mutableListOf<String>()
@@ -80,16 +80,28 @@ object BankWorkerApiClient {
         }
     }
 
-    fun classify(
+    enum class SendResult { SENT, RETRY_LATER, REJECTED }
+
+    /** Sends what the user decided. REJECTED means the server will never accept it. */
+    fun sendDecision(context: Context, decision: PendingDecision): SendResult {
+        val hasEdit = decision.categoryName != null || decision.title != null
+        if (hasEdit) {
+            val edit = classify(context, decision.txId, "edit", decision.categoryName, decision.title)
+            if (edit != SendResult.SENT || !decision.ignored) return edit
+        }
+        return classify(context, decision.txId, if (decision.ignored) "ignore" else "restore", null, null)
+    }
+
+    private fun classify(
         context: Context,
         txId: String,
         action: String,
-        categoryName: String? = null,
-        title: String? = null
-    ): BankTxRecord? {
+        categoryName: String?,
+        title: String?
+    ): SendResult {
         val baseUrl = CashewNativeStore.getWorkerUrl(context)
         val token = CashewNativeStore.getSyncToken(context)
-        if (baseUrl.isEmpty() || token.isEmpty() || txId.startsWith("local_") || txId.startsWith("test_")) return null
+        if (baseUrl.isEmpty() || token.isEmpty()) return SendResult.RETRY_LATER
 
         val body = JSONObject().apply {
             put("action", action)
@@ -97,16 +109,11 @@ object BankWorkerApiClient {
             if (!title.isNullOrBlank()) put("title", title.trim())
         }
         val encodedId = URLEncoder.encode(txId, "UTF-8")
-        val respStr = request("POST", "$baseUrl/api/bank-inbox/$encodedId/classify", token, body.toString())
-            ?: return null
-        return try {
-            val json = JSONObject(respStr)
-            if (!json.optBoolean("ok", false)) return null
-            val itemObj = json.optJSONObject("item") ?: return null
-            val type = if (itemObj.optString("transfer_type", "out") == "in") "in" else "out"
-            BankTxRecord.fromJsonObject(itemObj, CashewNativeStore.getCategories(context, type))
-        } catch (_: Exception) {
-            null
+        val res = send("POST", "$baseUrl/api/bank-inbox/$encodedId/classify", token, body.toString())
+        return when (res.code) {
+            in 200..299 -> SendResult.SENT
+            400, 404, 410, 422 -> SendResult.REJECTED
+            else -> SendResult.RETRY_LATER
         }
     }
 
@@ -146,7 +153,13 @@ object BankWorkerApiClient {
         }
     }
 
-    private fun request(method: String, urlStr: String, token: String, jsonBody: String?): String? {
+    private class HttpResult(val code: Int, val body: String?)
+
+    private fun request(method: String, urlStr: String, token: String, jsonBody: String?): String? =
+        send(method, urlStr, token, jsonBody).body
+
+    /** Code 0 means the server could not be reached. */
+    private fun send(method: String, urlStr: String, token: String, jsonBody: String?): HttpResult {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -165,12 +178,13 @@ object BankWorkerApiClient {
                 }
             }
             val code = conn.responseCode
-            if (code !in 200..299) return null
-            BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
+            if (code !in 200..299) return HttpResult(code, null)
+            val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
                 reader.readText()
             }
+            HttpResult(code, body)
         } catch (_: Exception) {
-            null
+            HttpResult(0, null)
         } finally {
             conn?.disconnect()
         }

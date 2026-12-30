@@ -1,5 +1,6 @@
 package com.budget.tracker_app
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -10,21 +11,29 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 
 object BankTxNotificationHelper {
     const val CHANNEL_ID_HIGH = "cashew_bank_tx"
     const val CHANNEL_ID_SILENT = "cashew_bank_tx_silent"
 
+    private const val CHANNEL_ID_LIVE = "cashew_sepay_live"
+    const val LIVE_NOTIFICATION_ID = 39999
+
     private const val PAGE_SIZE = 6
 
     private val CHIP_IDS = intArrayOf(
-        R.id.btn_cat_0,
-        R.id.btn_cat_1,
-        R.id.btn_cat_2,
-        R.id.btn_cat_3,
-        R.id.btn_cat_4,
-        R.id.btn_cat_5
+        R.id.notif_chip_0, R.id.notif_chip_1, R.id.notif_chip_2,
+        R.id.notif_chip_3, R.id.notif_chip_4, R.id.notif_chip_5
+    )
+    private val CHIP_ICON_IDS = intArrayOf(
+        R.id.notif_chip_icon_0, R.id.notif_chip_icon_1, R.id.notif_chip_icon_2,
+        R.id.notif_chip_icon_3, R.id.notif_chip_icon_4, R.id.notif_chip_icon_5
+    )
+    private val CHIP_LABEL_IDS = intArrayOf(
+        R.id.notif_chip_label_0, R.id.notif_chip_label_1, R.id.notif_chip_label_2,
+        R.id.notif_chip_label_3, R.id.notif_chip_label_4, R.id.notif_chip_label_5
     )
 
     fun ensureChannels(context: Context) {
@@ -46,222 +55,300 @@ object BankTxNotificationHelper {
         ).apply {
             description = "Thông báo nhẹ cho các giao dịch nội bộ tự bỏ qua"
         }
+        val liveChannel = NotificationChannel(
+            CHANNEL_ID_LIVE,
+            "Đang theo dõi SePay",
+            NotificationManager.IMPORTANCE_MIN
+        ).apply {
+            description = "Dòng thông báo cố định khi Cashew kiểm tra SePay liên tục"
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(liveChannel)
         manager.createNotificationChannel(highChannel)
         manager.createNotificationChannel(silentChannel)
     }
 
-    fun notificationIdFor(txId: String): Int = 40000 + (txId.hashCode() and 0x0FFF)
+    fun notificationIdFor(context: Context, txId: String): Int =
+        40000 + (CashewNativeStore.notificationKey(context, txId).hashCode() and 0x0FFF)
 
-    fun showInteractiveNotification(
+    /** Announces a payment that was just added. */
+    fun showNewTransaction(context: Context, tx: BankTxRecord) {
+        if (tx.status == "ignored") {
+            showIgnored(context, tx, automatic = true)
+        } else {
+            showChooser(context, tx, isNew = true)
+        }
+    }
+
+    /** Shows the transaction with the ways to change its category, in the style the user picked. */
+    fun showChooser(
         context: Context,
         tx: BankTxRecord,
         page: Int = 0,
-        statusBanner: String? = null,
-        silent: Boolean = false
+        message: String? = null,
+        isNew: Boolean = false
     ) {
         ensureChannels(context)
-        if (tx.status == "ignored") {
-            showIgnoredNotification(context, tx, autoIgnored = silent)
-            return
+        val categories = orderedCategories(context, tx)
+        val editIntent = quickEditIntent(context, tx.id)
+        val heading = if (isNew) "Giao dịch mới: ${amountOf(tx)}" else amountOf(tx)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID_HIGH)
+            .setSmallIcon(R.drawable.notification_icon_android2)
+            .setLargeIcon(CategoryBadge.draw(context, tx.categoryName, 48))
+            .setContentTitle(heading)
+            .setContentText(message ?: "${tx.categoryName}, ${tx.title}")
+            .setSubText(bankAndTime(tx))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(editIntent)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(!isNew)
+
+        when (styleFor(context, tx)) {
+            CashewNativeStore.STYLE_BUTTONS -> addQuickButtons(context, builder, tx, categories, message)
+            CashewNativeStore.STYLE_REPLY -> addReply(context, builder, tx, categories, message)
+            else -> builder
+                .setCustomBigContentView(buildGrid(context, tx, categories, page, heading, message))
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
         }
+        notifySafely(context, notificationIdFor(context, tx.id), builder)
+    }
 
-        val isIncome = tx.transferType == "in"
-        val sign = if (isIncome) "+" else "-"
-        val amountFormatted = "$sign${CashewNativeStore.formatVnd(tx.amount)}"
-        val iconPrefix = if (isIncome) "💚" else "💸"
+    /** Style "buttons": the two likeliest other categories, one tap each, and the full list. */
+    private fun addQuickButtons(
+        context: Context,
+        builder: NotificationCompat.Builder,
+        tx: BankTxRecord,
+        categories: List<String>,
+        message: String?
+    ) {
+        builder.setStyle(NotificationCompat.BigTextStyle().bigText(details(tx, message)))
+        categories.filterNot { it.equals(tx.categoryName, ignoreCase = true) }.take(2)
+            .forEachIndexed { i, name ->
+                builder.addAction(0, name, selectIntent(context, tx.id, name, "button:$i"))
+            }
+        builder.addAction(0, "Danh mục khác", quickEditIntent(context, tx.id))
+    }
 
-        val orderedCategories = CashewNativeStore.normalizeCategories(
-            tx.categories.ifEmpty { CashewNativeStore.getCategories(context, tx.transferType) },
-            tx.categoryName,
-            tx.suggestions
-        )
-        val totalPages = ((orderedCategories.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
-        val safePage = page.coerceIn(0, totalPages - 1)
-        val startIdx = safePage * PAGE_SIZE
-        val slice = orderedCategories.drop(startIdx).take(PAGE_SIZE)
-
-        val expanded = RemoteViews(context.packageName, R.layout.notification_bank_tx_expanded)
-        val amountColor = ContextCompat.getColor(
+    /** Style "reply": tap a suggested category under the notification, or type any category. */
+    private fun addReply(
+        context: Context,
+        builder: NotificationCompat.Builder,
+        tx: BankTxRecord,
+        categories: List<String>,
+        message: String?
+    ) {
+        val choices = categories.filterNot { it.equals(tx.categoryName, ignoreCase = true) }.take(3)
+        val input = RemoteInput.Builder(BankTxNotificationActionReceiver.KEY_TYPED_CATEGORY)
+            .setLabel("Tên danh mục, ví dụ: ăn uống")
+            .setChoices(choices.toTypedArray())
+            .build()
+        // The system writes the typed text into this intent, so it has to be mutable
+        val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        val replyIntent = PendingIntent.getBroadcast(
             context,
-            if (isIncome) R.color.cashew_income_green else R.color.cashew_expense_red
+            "${tx.id}:reply".hashCode(),
+            actionIntent(context, BankTxNotificationActionReceiver.ACTION_TYPED_CATEGORY, tx.id),
+            PendingIntent.FLAG_UPDATE_CURRENT or mutable
         )
-        val chipTextNormal = ContextCompat.getColor(context, R.color.cashew_notif_chip_text)
-        val chipTextSelected = ContextCompat.getColor(context, R.color.cashew_notif_chip_selected_text)
+        builder
+            .setStyle(NotificationCompat.BigTextStyle().bigText(details(tx, message)))
+            .addAction(
+                NotificationCompat.Action.Builder(0, "Đổi danh mục", replyIntent)
+                    .addRemoteInput(input)
+                    .setAllowGeneratedReplies(false)
+                    .build()
+            )
+            .addAction(0, "Bỏ qua", ignoreIntent(context, tx.id))
+    }
 
-        expanded.setTextViewText(R.id.notif_amount, amountFormatted)
-        expanded.setTextColor(R.id.notif_amount, amountColor)
-        expanded.setTextViewText(R.id.notif_category_badge, tx.categoryName)
-        expanded.setTextViewText(R.id.notif_meta, formatMeta(tx))
-        expanded.setTextViewText(R.id.notif_title, tx.title)
-        expanded.setTextViewText(
-            R.id.notif_status,
-            statusBanner ?: "Kéo xuống chọn loại · nhấn để sửa nhanh"
-        )
+    /** Style "grid": six categories at a time inside the expanded notification. */
+    private fun buildGrid(
+        context: Context,
+        tx: BankTxRecord,
+        categories: List<String>,
+        page: Int,
+        heading: String,
+        message: String?
+    ): RemoteViews {
+        val totalPages = ((categories.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
+        val safePage = page.coerceIn(0, totalPages - 1)
+        val slice = categories.drop(safePage * PAGE_SIZE).take(PAGE_SIZE)
+        val views = RemoteViews(context.packageName, R.layout.notification_bank_tx_expanded)
 
-        expanded.setViewVisibility(R.id.notif_row_1, View.VISIBLE)
-        expanded.setViewVisibility(R.id.notif_row_2, if (slice.size > 3) View.VISIBLE else View.GONE)
+        views.setTextViewText(R.id.notif_amount, heading)
+        views.setTextColor(R.id.notif_amount, ContextCompat.getColor(context, amountColor(tx)))
+        views.setTextViewText(R.id.notif_title, message ?: "${tx.categoryName}, ${tx.title}")
+        views.setViewVisibility(R.id.notif_row_2, if (slice.size > 3) View.VISIBLE else View.GONE)
 
         for (i in 0 until PAGE_SIZE) {
-            val viewId = CHIP_IDS[i]
-            if (i < slice.size) {
-                val categoryName = slice[i]
-                val isSelected = categoryName.equals(tx.categoryName, ignoreCase = true)
-                expanded.setViewVisibility(viewId, View.VISIBLE)
-                expanded.setTextViewText(viewId, if (isSelected) "✓ $categoryName" else categoryName)
-                expanded.setInt(
-                    viewId,
-                    "setBackgroundResource",
-                    if (isSelected) R.drawable.notification_chip_selected else R.drawable.notification_chip_normal
-                )
-                expanded.setTextColor(viewId, if (isSelected) chipTextSelected else chipTextNormal)
-                val catIntent = Intent(context, BankTxNotificationActionReceiver::class.java).apply {
-                    action = BankTxNotificationActionReceiver.ACTION_SELECT_CATEGORY
-                    putExtra(BankTxNotificationActionReceiver.EXTRA_TX_ID, tx.id)
-                    putExtra(BankTxNotificationActionReceiver.EXTRA_CATEGORY, categoryName)
-                }
-                expanded.setOnClickPendingIntent(
-                    viewId,
-                    buildBroadcastPi(context, "${tx.id}:cat:$safePage:$i", catIntent)
-                )
-            } else {
-                expanded.setViewVisibility(viewId, View.INVISIBLE)
+            val name = slice.getOrNull(i)
+            if (name == null) {
+                views.setViewVisibility(CHIP_IDS[i], View.INVISIBLE)
+                continue
             }
+            val selected = name.equals(tx.categoryName, ignoreCase = true)
+            views.setViewVisibility(CHIP_IDS[i], View.VISIBLE)
+            views.setInt(
+                CHIP_IDS[i],
+                "setBackgroundResource",
+                if (selected) R.drawable.notification_chip_selected else R.drawable.notification_chip_normal
+            )
+            views.setContentDescription(CHIP_IDS[i], if (selected) "$name, đang chọn" else name)
+            views.setImageViewBitmap(CHIP_ICON_IDS[i], CategoryBadge.draw(context, name, 20))
+            views.setTextViewText(CHIP_LABEL_IDS[i], name)
+            views.setTextColor(
+                CHIP_LABEL_IDS[i],
+                ContextCompat.getColor(
+                    context,
+                    if (selected) R.color.cashew_notif_chip_selected_text else R.color.cashew_notif_chip_text
+                )
+            )
+            views.setOnClickPendingIntent(CHIP_IDS[i], selectIntent(context, tx.id, name, "chip:$i"))
         }
 
-        // Ignore button
-        val ignoreIntent = Intent(context, BankTxNotificationActionReceiver::class.java).apply {
-            action = BankTxNotificationActionReceiver.ACTION_IGNORE
-            putExtra(BankTxNotificationActionReceiver.EXTRA_TX_ID, tx.id)
-        }
-        expanded.setOnClickPendingIntent(
-            R.id.btn_ignore,
-            buildBroadcastPi(context, "${tx.id}:ignore", ignoreIntent)
-        )
-
-        // Page toggle button (Next / Back)
+        views.setOnClickPendingIntent(R.id.btn_ignore, ignoreIntent(context, tx.id))
+        views.setOnClickPendingIntent(R.id.btn_edit, quickEditIntent(context, tx.id))
         if (totalPages > 1) {
-            val nextPage = (safePage + 1) % totalPages
-            val pageLabel = if (safePage == totalPages - 1) "◂ Quay lại" else "Khác (${orderedCategories.size - (startIdx + slice.size)})"
-            expanded.setViewVisibility(R.id.btn_page, View.VISIBLE)
-            expanded.setTextViewText(R.id.btn_page, pageLabel)
-            val pageIntent = Intent(context, BankTxNotificationActionReceiver::class.java).apply {
-                action = BankTxNotificationActionReceiver.ACTION_PAGE
-                putExtra(BankTxNotificationActionReceiver.EXTRA_TX_ID, tx.id)
-                putExtra(BankTxNotificationActionReceiver.EXTRA_PAGE, nextPage)
-            }
-            expanded.setOnClickPendingIntent(
-                R.id.btn_page,
-                buildBroadcastPi(context, "${tx.id}:page:$nextPage", pageIntent)
-            )
+            views.setViewVisibility(R.id.btn_page, View.VISIBLE)
+            views.setTextViewText(R.id.btn_page, "Trang ${safePage + 1}/$totalPages, xem tiếp")
+            val next = actionIntent(context, BankTxNotificationActionReceiver.ACTION_PAGE, tx.id)
+                .putExtra(BankTxNotificationActionReceiver.EXTRA_PAGE, (safePage + 1) % totalPages)
+            views.setOnClickPendingIntent(R.id.btn_page, broadcast(context, "${tx.id}:page", next))
         } else {
-            expanded.setViewVisibility(R.id.btn_page, View.GONE)
+            views.setViewVisibility(R.id.btn_page, View.INVISIBLE)
         }
-
-        // Quick edit activity button
-        val editPi = buildQuickEditPi(context, tx.id)
-        expanded.setOnClickPendingIntent(R.id.btn_edit, editPi)
-
-        val channelId = if (silent) CHANNEL_ID_SILENT else CHANNEL_ID_HIGH
-        val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.notification_icon_android2)
-            .setContentTitle("$iconPrefix $amountFormatted · ${tx.title}")
-            .setContentText("🏷 ${tx.categoryName} · ${tx.gateway} · Kéo xuống chọn loại")
-            .setCustomBigContentView(expanded)
-            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setPriority(if (silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(editPi)
-            .setAutoCancel(false)
-            .setOnlyAlertOnce(silent || statusBanner != null)
-
-        notifySafely(context, notificationIdFor(tx.id), builder)
+        return views
     }
 
-    fun showConfirmedNotification(
-        context: Context,
-        tx: BankTxRecord,
-        statusMessage: String
-    ) {
-        ensureChannels(context)
-        val isIncome = tx.transferType == "in"
-        val sign = if (isIncome) "+" else "-"
-        val amountFormatted = "$sign${CashewNativeStore.formatVnd(tx.amount)}"
-
-        val reopenIntent = Intent(context, BankTxNotificationActionReceiver::class.java).apply {
-            action = BankTxNotificationActionReceiver.ACTION_REOPEN
-            putExtra(BankTxNotificationActionReceiver.EXTRA_TX_ID, tx.id)
-        }
-        val reopenPi = buildBroadcastPi(context, "${tx.id}:reopen", reopenIntent)
-
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID_SILENT)
-            .setSmallIcon(R.drawable.notification_icon_android2)
-            .setContentTitle("✅ $amountFormatted · ${tx.title} → ${tx.categoryName}")
-            .setContentText(statusMessage)
-            .addAction(0, "↩️ Đổi lại", reopenPi)
-            .addAction(0, "✏️ Sửa tên", buildQuickEditPi(context, tx.id))
-            .setContentIntent(buildQuickEditPi(context, tx.id))
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .setTimeoutAfter(8_000L)
-
-        notifySafely(context, notificationIdFor(tx.id), builder)
+    fun showConfirmed(context: Context, tx: BankTxRecord) {
+        val reopen = actionIntent(context, BankTxNotificationActionReceiver.ACTION_REOPEN, tx.id)
+        showOutcome(
+            context, tx,
+            title = "Đã lưu vào ${tx.categoryName}",
+            text = "${amountOf(tx)}, ${tx.title}",
+            actionLabel = "Chọn lại",
+            actionIntent = broadcast(context, "${tx.id}:reopen", reopen)
+        )
     }
 
-    fun showIgnoredNotification(
+    fun showIgnored(context: Context, tx: BankTxRecord, automatic: Boolean = false) {
+        val restore = actionIntent(context, BankTxNotificationActionReceiver.ACTION_RESTORE, tx.id)
+        showOutcome(
+            context, tx,
+            title = "Đã bỏ qua ${amountOf(tx)}",
+            text = if (automatic) "Chuyển khoản nội bộ, không tính vào chi tiêu" else "Không tính vào chi tiêu: ${tx.title}",
+            actionLabel = "Khôi phục",
+            actionIntent = broadcast(context, "${tx.id}:restore", restore)
+        )
+    }
+
+    private fun showOutcome(
         context: Context,
         tx: BankTxRecord,
-        autoIgnored: Boolean = false
+        title: String,
+        text: String,
+        actionLabel: String,
+        actionIntent: PendingIntent
     ) {
         ensureChannels(context)
-        val sign = if (tx.transferType == "in") "+" else "-"
-        val amountFormatted = "$sign${CashewNativeStore.formatVnd(tx.amount)}"
-
-        val restoreIntent = Intent(context, BankTxNotificationActionReceiver::class.java).apply {
-            action = BankTxNotificationActionReceiver.ACTION_RESTORE
-            putExtra(BankTxNotificationActionReceiver.EXTRA_TX_ID, tx.id)
-        }
-        val restorePi = buildBroadcastPi(context, "${tx.id}:restore", restoreIntent)
-
         val builder = NotificationCompat.Builder(context, CHANNEL_ID_SILENT)
             .setSmallIcon(R.drawable.notification_icon_android2)
-            .setContentTitle("🚫 Đã bỏ qua $amountFormatted · ${tx.title}")
-            .setContentText(
-                if (autoIgnored) "Tự động bỏ qua (chuyển nội bộ) · ${tx.gateway}"
-                else "Không tính vào chi tiêu · ${tx.gateway}"
-            )
-            .addAction(0, "↩️ Khôi phục", restorePi)
-            .addAction(0, "✏️ Sửa", buildQuickEditPi(context, tx.id))
-            .setContentIntent(buildQuickEditPi(context, tx.id))
+            .setLargeIcon(CategoryBadge.draw(context, tx.categoryName, 48))
+            .setContentTitle(title)
+            .setContentText(text)
+            .addAction(0, actionLabel, actionIntent)
+            .addAction(0, "Sửa tên", quickEditIntent(context, tx.id))
+            .setContentIntent(quickEditIntent(context, tx.id))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(10_000L)
-
-        notifySafely(context, notificationIdFor(tx.id), builder)
+        notifySafely(context, notificationIdFor(context, tx.id), builder)
     }
 
-    private fun formatMeta(tx: BankTxRecord): String {
-        val timePart = Regex("""(\d{2}:\d{2})""").find(tx.transactionDate)?.value
-        return if (timePart != null) "${tx.gateway} · $timePart" else tx.gateway
+    fun buildLiveNotification(context: Context): Notification {
+        ensureChannels(context)
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        return NotificationCompat.Builder(context, CHANNEL_ID_LIVE)
+            .setSmallIcon(R.drawable.notification_icon_android2)
+            .setContentTitle("Đang theo dõi SePay")
+            .setContentText("Cashew sẽ báo khi có giao dịch mới")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true)
+            .setShowWhen(false)
+            .apply {
+                if (open != null) {
+                    setContentIntent(
+                        PendingIntent.getActivity(context, LIVE_NOTIFICATION_ID, open, PendingIntent.FLAG_IMMUTABLE)
+                    )
+                }
+            }
+            .build()
     }
 
-    private fun buildBroadcastPi(context: Context, key: String, intent: Intent): PendingIntent {
-        return PendingIntent.getBroadcast(
+    private fun orderedCategories(context: Context, tx: BankTxRecord): List<String> {
+        // The phone's own list is current; the one saved with the transaction may be older
+        val own = CashewNativeStore.getCategories(context, tx.transferType)
+        return CashewNativeStore.normalizeCategories(own, tx.categoryName, tx.suggestions)
+    }
+
+    /** Test notifications name their style in the id, so all three can be compared at once. */
+    private fun styleFor(context: Context, tx: BankTxRecord): String =
+        if (tx.id.startsWith(CashewNativeStore.TEST_PREFIX)) {
+            tx.id.removePrefix(CashewNativeStore.TEST_PREFIX)
+        } else {
+            CashewNativeStore.getStyle(context)
+        }
+
+    private fun amountOf(tx: BankTxRecord): String =
+        (if (tx.transferType == "in") "+" else "-") + CashewNativeStore.formatVnd(tx.amount)
+
+    private fun amountColor(tx: BankTxRecord): Int =
+        if (tx.transferType == "in") R.color.cashew_income_green else R.color.cashew_expense_red
+
+    private fun details(tx: BankTxRecord, message: String?): String =
+        listOfNotNull(message, "Danh mục: ${tx.categoryName}", tx.title).joinToString("\n")
+
+    private fun bankAndTime(tx: BankTxRecord): String {
+        val time = Regex("""\d{2}:\d{2}""").find(tx.transactionDate)?.value
+        return if (time != null) "${tx.gateway} $time" else tx.gateway
+    }
+
+    private fun actionIntent(context: Context, action: String, txId: String): Intent =
+        Intent(context, BankTxNotificationActionReceiver::class.java)
+            .setAction(action)
+            .putExtra(BankTxNotificationActionReceiver.EXTRA_TX_ID, txId)
+
+    private fun selectIntent(context: Context, txId: String, category: String, slot: String): PendingIntent {
+        val intent = actionIntent(context, BankTxNotificationActionReceiver.ACTION_SELECT_CATEGORY, txId)
+            .putExtra(BankTxNotificationActionReceiver.EXTRA_CATEGORY, category)
+        return broadcast(context, "$txId:$slot", intent)
+    }
+
+    private fun ignoreIntent(context: Context, txId: String): PendingIntent =
+        broadcast(
+            context,
+            "$txId:ignore",
+            actionIntent(context, BankTxNotificationActionReceiver.ACTION_IGNORE, txId)
+        )
+
+    private fun broadcast(context: Context, key: String, intent: Intent): PendingIntent =
+        PendingIntent.getBroadcast(
             context,
             key.hashCode(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-    }
 
-    private fun buildQuickEditPi(context: Context, txId: String): PendingIntent {
+    private fun quickEditIntent(context: Context, txId: String): PendingIntent {
         val intent = Intent(context, BankTxQuickEditActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(BankTxNotificationActionReceiver.EXTRA_TX_ID, txId)
         }
         return PendingIntent.getActivity(
             context,
-            "${txId}:edit".hashCode(),
+            "$txId:edit".hashCode(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

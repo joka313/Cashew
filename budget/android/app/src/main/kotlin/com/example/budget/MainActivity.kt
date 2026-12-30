@@ -2,15 +2,18 @@ package com.budget.tracker_app
 
 import android.Manifest
 import android.appwidget.AppWidgetManager
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -92,10 +95,24 @@ class MainActivity : FlutterFragmentActivity() {
                         listenerEnabled = listenerEnabled,
                         enabledPackages = packagesList.toSet(),
                         expenseCategories = expenseCats,
-                        incomeCategories = incomeCats
+                        incomeCategories = incomeCats,
+                        source = call.argument<String>("source") ?: CashewNativeStore.SOURCE_BOTH,
+                        style = call.argument<String>("style") ?: CashewNativeStore.STYLE_GRID,
+                        categoryLooks = readCategoryLooks(call.argument<List<Map<String, Any?>>>("categoryLooks"))
                     )
                     BankInboxSyncJobService.scheduleOrCancel(applicationContext)
+                    SePayLiveService.startOrStop(applicationContext)
                     result.success(true)
+                }
+
+                "syncInboxNow" -> {
+                    BankInboxSync.runAsync(applicationContext) { ok ->
+                        runOnUiThread { result.success(ok) }
+                    }
+                }
+
+                "openBatterySettings" -> {
+                    result.success(openBatterySettings())
                 }
 
                 "drainPendingBankUpdates" -> {
@@ -107,31 +124,7 @@ class MainActivity : FlutterFragmentActivity() {
                 }
 
                 "sendTestNotification" -> {
-                    val cats = CashewNativeStore.getCategories(applicationContext, "out")
-                    val primary = cats.firstOrNull() ?: "Dining"
-                    val ordered = CashewNativeStore.normalizeCategories(cats, primary, listOf(primary))
-                    val sample = BankTxRecord(
-                        id = "test_sample_mb",
-                        gateway = "MBBank",
-                        transferType = "out",
-                        amount = 55000.0,
-                        title = "Highlands Coffee (Thử nghiệm)",
-                        content = "GD: -55,000VND | ND: Highlands Coffee (Mau thu nghiem)",
-                        referenceCode = null,
-                        transactionDate = CashewNativeStore.nowVietnamDateTime(),
-                        categoryName = primary,
-                        status = "active",
-                        updatedAt = CashewNativeStore.nowIsoUtc(),
-                        suggestions = listOf(primary),
-                        categories = ordered
-                    )
-                    CashewNativeStore.cacheTx(applicationContext, sample)
-                    BankTxNotificationHelper.showInteractiveNotification(
-                        applicationContext,
-                        sample,
-                        page = 0,
-                        statusBanner = "Mẫu thử nghiệm · Kéo xuống chọn danh mục:"
-                    )
+                    sendTestNotification(call.argument<String>("style") ?: CashewNativeStore.getStyle(this))
                     result.success(true)
                 }
 
@@ -183,10 +176,56 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun isNotificationAccessGranted(): Boolean {
-        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
-            ?: return false
-        return enabled.contains(packageName)
+    private fun isNotificationAccessGranted(): Boolean =
+        NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+
+    private fun readCategoryLooks(raw: List<Map<String, Any?>>?): Map<String, CategoryLook> =
+        raw.orEmpty().mapNotNull { item ->
+            val name = item["name"] as? String ?: return@mapNotNull null
+            name to CategoryLook(
+                color = (item["color"] as? Number)?.toInt(),
+                iconName = item["icon"] as? String,
+                emoji = item["emoji"] as? String
+            )
+        }.toMap()
+
+    /** The app's own page first: that is where ColorOS keeps "allow background activity". */
+    private fun openBatterySettings(): Boolean {
+        val intents = listOf(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        )
+        return intents.any { intent ->
+            try {
+                startActivity(intent)
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
+            }
+        }
+    }
+
+    private fun sendTestNotification(style: String) {
+        val categories = CashewNativeStore.getCategories(applicationContext, "out")
+        val content = "Highlands Coffee"
+        val guess = BankNotificationParser.predictLocalCategory(content, "out", categories)
+        val sample = BankTxRecord(
+            id = "${CashewNativeStore.TEST_PREFIX}$style",
+            gateway = "MBBank",
+            transferType = "out",
+            amount = 55000.0,
+            title = "Highlands Coffee (thử)",
+            content = content,
+            referenceCode = null,
+            transactionDate = CashewNativeStore.nowVietnamDateTime(),
+            categoryName = guess,
+            status = "active",
+            updatedAt = CashewNativeStore.nowIsoUtc(),
+            suggestions = listOf(guess),
+            categories = categories
+        )
+        CashewNativeStore.cacheTx(applicationContext, sample)
+        BankTxNotificationHelper.showNewTransaction(applicationContext, sample)
     }
 
     private fun isPostNotificationGranted(): Boolean {

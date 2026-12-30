@@ -12,6 +12,7 @@ import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/syncClient.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
+import 'package:budget/widgets/bankNotificationOptions.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/dropdownSelect.dart';
 import 'package:budget/widgets/extraInfoBoxes.dart';
@@ -346,6 +347,29 @@ class AccountsPageState extends State<AccountsPage> {
     );
   }
 
+  Future<void> _updateBankSetting(String key, String value) async {
+    await updateSettings(key, value, updateGlobalState: false);
+    await BankNotificationBridge.instance.syncNativeConfig();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _sendTestNotification(String style) async {
+    final bool allowed = await BankNotificationBridge.instance
+        .requestPostNotificationPermission();
+    await _refreshNativeNotificationState();
+    if (!allowed) {
+      openSnackbar(
+        SnackbarMessage(
+          title: "Cần quyền hiển thị thông báo",
+          description: "Hãy cho phép Cashew gửi thông báo trong cài đặt máy.",
+          icon: Icons.warning_rounded,
+        ),
+      );
+      return;
+    }
+    await BankNotificationBridge.instance.sendTestNotification(style);
+  }
+
   Widget _buildNativeBankNotificationsCard(BuildContext context) {
     final bool listenerEnabled =
         appStateSettings["bankNotificationListenerEnabled"] != false;
@@ -353,6 +377,10 @@ class AccountsPageState extends State<AccountsPage> {
     final Set<String> selectedPackages = rawPackages is List
         ? rawPackages.map((e) => e.toString()).toSet()
         : <String>{"com.mbmobile", "com.vnpay.vpbankonline"};
+
+    final String source =
+        (appStateSettings["bankTxSource"] ?? "both").toString();
+    final bool readsBankApps = source != "sepay";
 
     return Container(
       margin: const EdgeInsetsDirectional.only(top: 16),
@@ -381,13 +409,13 @@ class AccountsPageState extends State<AccountsPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const TextFont(
-                      text: "Thông báo ngân hàng trực tiếp",
+                      text: "Thông báo giao dịch mới",
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
                     TextFont(
                       text:
-                          "Kéo thông báo xuống để chọn loại giao dịch ngay trên điện thoại (thay Telegram)",
+                          "Cashew báo giao dịch mới kèm danh mục, và cho đổi danh mục ngay trong thông báo",
                       fontSize: 12,
                       maxLines: 3,
                       textColor: getColor(context, "textLight"),
@@ -409,43 +437,44 @@ class AccountsPageState extends State<AccountsPage> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              Tappable(
-                color: notifAccessGranted
-                    ? Colors.green.withOpacity(0.16)
-                    : Colors.orange.withOpacity(0.2),
-                borderRadius: 12,
-                onTap: () async {
-                  await BankNotificationBridge.instance
-                      .openNotificationAccessSettings();
-                },
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.symmetric(
-                    horizontal: 10,
-                    vertical: 7,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        notifAccessGranted
-                            ? Icons.check_circle_rounded
-                            : Icons.warning_rounded,
-                        size: 16,
-                        color:
-                            notifAccessGranted ? Colors.green : Colors.orange,
-                      ),
-                      const SizedBox(width: 6),
-                      TextFont(
-                        text: notifAccessGranted
-                            ? "Đã cấp quyền đọc thông báo"
-                            : "Cấp quyền đọc thông báo",
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ],
+              if (readsBankApps)
+                Tappable(
+                  color: notifAccessGranted
+                      ? Colors.green.withOpacity(0.16)
+                      : Colors.orange.withOpacity(0.2),
+                  borderRadius: 12,
+                  onTap: () async {
+                    await BankNotificationBridge.instance
+                        .openNotificationAccessSettings();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          notifAccessGranted
+                              ? Icons.check_circle_rounded
+                              : Icons.warning_rounded,
+                          size: 16,
+                          color:
+                              notifAccessGranted ? Colors.green : Colors.orange,
+                        ),
+                        const SizedBox(width: 6),
+                        TextFont(
+                          text: notifAccessGranted
+                              ? "Đã cấp quyền đọc thông báo"
+                              : "Cấp quyền đọc thông báo",
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
               Tappable(
                 color: postNotifGranted
                     ? Colors.green.withOpacity(0.16)
@@ -487,8 +516,8 @@ class AccountsPageState extends State<AccountsPage> {
           ),
           const SizedBox(height: 12),
           SettingsContainerSwitch(
-            title: "Tự bắt thông báo chuyển khoản",
-            description: "Bắt biến động số dư từ app ngân hàng đã chọn",
+            title: "Báo khi có giao dịch mới",
+            description: "Tắt để Cashew ngừng theo dõi và ngừng báo",
             icon: Icons.bolt_rounded,
             initialValue: listenerEnabled,
             onSwitched: (value) async {
@@ -498,8 +527,45 @@ class AccountsPageState extends State<AccountsPage> {
                 updateGlobalState: false,
               );
               await BankNotificationBridge.instance.syncNativeConfig();
+              if (mounted) setState(() {});
               return true;
             },
+          ),
+          SettingsContainer(
+            title: "Cho phép chạy nền",
+            description:
+                "Trên Oppo: Sử dụng pin, bật cho phép hoạt động nền và tự khởi chạy",
+            icon: Icons.battery_charging_full_rounded,
+            onTap: BankNotificationBridge.instance.openBatterySettings,
+          ),
+          const SizedBox(height: 14),
+          BankNotificationChoiceList(
+            title: "Nhận giao dịch mới từ",
+            options: kBankTxSourceOptions,
+            selected: source,
+            onSelected: (String value) =>
+                _updateBankSetting("bankTxSource", value),
+          ),
+          if (source == "sepay" && !isCloudflareSyncConfigured)
+            const Padding(
+              padding: EdgeInsetsDirectional.only(top: 4),
+              child: TextFont(
+                text:
+                    "Chưa kết nối Cloudflare Sync nên chưa đọc được SePay. Kết nối ở phần phía trên.",
+                fontSize: 12.5,
+                maxLines: 3,
+                textColor: Colors.orange,
+              ),
+            ),
+          const SizedBox(height: 14),
+          BankNotificationChoiceList(
+            title: "Đổi danh mục trong thông báo bằng",
+            options: kBankNotificationStyleOptions,
+            selected:
+                (appStateSettings["bankNotificationStyle"] ?? "grid").toString(),
+            onSelected: (String value) =>
+                _updateBankSetting("bankNotificationStyle", value),
+            onTry: _sendTestNotification,
           ),
           if (isCloudflareSyncConfigured) ...[
             const SizedBox(height: 8),
@@ -545,74 +611,45 @@ class AccountsPageState extends State<AccountsPage> {
               },
             ),
           ],
-          const SizedBox(height: 12),
-          const TextFont(
-            text: "App ngân hàng đang theo dõi:",
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final SupportedBankApp bank in kSupportedBankApps)
-                FilterChip(
-                  label: Text(
-                    bank.label,
-                    style: const TextStyle(fontSize: 12),
+          if (readsBankApps) ...[
+            const SizedBox(height: 12),
+            const TextFont(
+              text: "App ngân hàng đang theo dõi:",
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final SupportedBankApp bank in kSupportedBankApps)
+                  FilterChip(
+                    label: Text(
+                      bank.label,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    selected: selectedPackages.contains(bank.packageName),
+                    onSelected: (bool selected) async {
+                      final Set<String> updated =
+                          Set<String>.from(selectedPackages);
+                      if (selected) {
+                        updated.add(bank.packageName);
+                      } else {
+                        updated.remove(bank.packageName);
+                      }
+                      await updateSettings(
+                        "bankNotificationPackages",
+                        updated.toList(),
+                        updateGlobalState: false,
+                      );
+                      await BankNotificationBridge.instance.syncNativeConfig();
+                      if (mounted) setState(() {});
+                    },
                   ),
-                  selected: selectedPackages.contains(bank.packageName),
-                  onSelected: (bool selected) async {
-                    final Set<String> updated =
-                        Set<String>.from(selectedPackages);
-                    if (selected) {
-                      updated.add(bank.packageName);
-                    } else {
-                      updated.remove(bank.packageName);
-                    }
-                    await updateSettings(
-                      "bankNotificationPackages",
-                      updated.toList(),
-                      updateGlobalState: false,
-                    );
-                    await BankNotificationBridge.instance.syncNativeConfig();
-                    if (mounted) setState(() {});
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Button(
-            label: "Gửi thông báo thử nghiệm",
-            icon: Icons.notification_add_rounded,
-            expandedLayout: true,
-            onTap: () async {
-              final bool hasPost = await BankNotificationBridge.instance
-                  .requestPostNotificationPermission();
-              await _refreshNativeNotificationState();
-              if (!hasPost) {
-                openSnackbar(
-                  SnackbarMessage(
-                    title: "Cần quyền hiển thị thông báo",
-                    description:
-                        "Hãy cho phép Cashew gửi thông báo trong cài đặt máy.",
-                    icon: Icons.warning_rounded,
-                  ),
-                );
-                return;
-              }
-              await BankNotificationBridge.instance.sendTestNotification();
-              openSnackbar(
-                SnackbarMessage(
-                  title: "Đã gửi thông báo mẫu",
-                  description:
-                      "Kéo thanh thông báo xuống để thử chọn loại giao dịch!",
-                  icon: Icons.notifications_active_rounded,
-                ),
-              );
-            },
-          ),
+              ],
+            ),
+          ],
           const SizedBox(height: 8),
           SettingsContainer(
             title: "Nhật ký thông báo đã bắt (${notifLogs.length})",

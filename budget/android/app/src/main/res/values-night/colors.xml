@@ -12,6 +12,7 @@
     <color name="cashew_notif_chip_danger_bg">#3E2426</color>
     <color name="cashew_notif_chip_danger_stroke">#6D3739</color>
     <color name="cashew_notif_chip_danger_text">#FFB4AB</color>
+    <color name="cashew_notif_action">#A9C7F5</color>
     <color name="cashew_notif_title">#F3F6FA</color>
     <color name="cashew_notif_subtitle">#A8B2C1</color>
     <color name="cashew_dialog_bg">#1C2028</color>

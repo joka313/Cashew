@@ -2,256 +2,265 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingLeft="4dp"
-    android:paddingRight="4dp"
-    android:paddingTop="2dp"
-    android:paddingBottom="4dp">
+    android:orientation="vertical">
 
-    <!-- Header row: amount + bank/time -->
-    <LinearLayout
+    <TextView
+        android:id="@+id/notif_amount"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textColor="@color/cashew_expense_red"
+        android:textSize="16sp"
+        android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/notif_amount"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="-55.000₫"
-            android:textColor="@color/cashew_expense_red"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:singleLine="true" />
-
-        <TextView
-            android:id="@+id/notif_category_badge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/notification_chip_selected"
-            android:paddingLeft="7dp"
-            android:paddingRight="7dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
-            android:text="Dining"
-            android:textColor="@color/cashew_notif_chip_selected_text"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:singleLine="true" />
-
-        <TextView
-            android:id="@+id/notif_meta"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="end"
-            android:text="MBBank"
-            android:textColor="@color/cashew_notif_subtitle"
-            android:textSize="11sp"
-            android:singleLine="true"
-            android:ellipsize="end" />
-    </LinearLayout>
-
-    <!-- Title / Merchant -->
     <TextView
         android:id="@+id/notif_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:text="Highlands Coffee"
+        android:ellipsize="end"
+        android:singleLine="true"
         android:textColor="@color/cashew_notif_title"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:singleLine="true"
-        android:ellipsize="end" />
+        android:textSize="14sp" />
 
-    <TextView
-        android:id="@+id/notif_status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="1dp"
-        android:text="Chọn loại giao dịch ngay:"
-        android:textColor="@color/cashew_notif_subtitle"
-        android:textSize="11sp"
-        android:singleLine="true"
-        android:ellipsize="end" />
-
-    <!-- Row 1: 3 category chips -->
     <LinearLayout
         android:id="@+id/notif_row_1"
         android:layout_width="match_parent"
-        android:layout_height="34dp"
-        android:layout_marginTop="6dp"
+        android:layout_height="42dp"
+        android:layout_marginTop="10dp"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/btn_cat_0"
+        <LinearLayout
+            android:id="@+id/notif_chip_0"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:layout_marginEnd="4dp"
-            android:background="@drawable/notification_chip_selected"
-            android:gravity="center"
-            android:paddingLeft="4dp"
-            android:paddingRight="4dp"
-            android:text="Dining"
-            android:textColor="@color/cashew_notif_chip_selected_text"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:singleLine="true"
-            android:ellipsize="end" />
-
-        <TextView
-            android:id="@+id/btn_cat_1"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:layout_marginEnd="4dp"
+            android:layout_marginEnd="6dp"
             android:background="@drawable/notification_chip_normal"
-            android:gravity="center"
-            android:paddingLeft="4dp"
-            android:paddingRight="4dp"
-            android:text="Shopping"
-            android:textColor="@color/cashew_notif_chip_text"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:singleLine="true"
-            android:ellipsize="end" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="7dp"
+            android:paddingEnd="6dp">
 
-        <TextView
-            android:id="@+id/btn_cat_2"
+            <ImageView
+                android:id="@+id/notif_chip_icon_0"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/notif_chip_label_0"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/cashew_notif_chip_text"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/notif_chip_1"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/notification_chip_normal"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="7dp"
+            android:paddingEnd="6dp">
+
+            <ImageView
+                android:id="@+id/notif_chip_icon_1"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/notif_chip_label_1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/cashew_notif_chip_text"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/notif_chip_2"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="@drawable/notification_chip_normal"
-            android:gravity="center"
-            android:paddingLeft="4dp"
-            android:paddingRight="4dp"
-            android:text="Transit"
-            android:textColor="@color/cashew_notif_chip_text"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:singleLine="true"
-            android:ellipsize="end" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="7dp"
+            android:paddingEnd="6dp">
+
+            <ImageView
+                android:id="@+id/notif_chip_icon_2"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/notif_chip_label_2"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/cashew_notif_chip_text"
+                android:textSize="12sp" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- Row 2: 3 category chips -->
     <LinearLayout
         android:id="@+id/notif_row_2"
         android:layout_width="match_parent"
-        android:layout_height="34dp"
-        android:layout_marginTop="5dp"
+        android:layout_height="42dp"
+        android:layout_marginTop="6dp"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/btn_cat_3"
+        <LinearLayout
+            android:id="@+id/notif_chip_3"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:layout_marginEnd="4dp"
+            android:layout_marginEnd="6dp"
             android:background="@drawable/notification_chip_normal"
-            android:gravity="center"
-            android:paddingLeft="4dp"
-            android:paddingRight="4dp"
-            android:text="Bills"
-            android:textColor="@color/cashew_notif_chip_text"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:singleLine="true"
-            android:ellipsize="end" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="7dp"
+            android:paddingEnd="6dp">
 
-        <TextView
-            android:id="@+id/btn_cat_4"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:layout_marginEnd="4dp"
-            android:background="@drawable/notification_chip_normal"
-            android:gravity="center"
-            android:paddingLeft="4dp"
-            android:paddingRight="4dp"
-            android:text="Gifts"
-            android:textColor="@color/cashew_notif_chip_text"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:singleLine="true"
-            android:ellipsize="end" />
+            <ImageView
+                android:id="@+id/notif_chip_icon_3"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:importantForAccessibility="no" />
 
-        <TextView
-            android:id="@+id/btn_cat_5"
+            <TextView
+                android:id="@+id/notif_chip_label_3"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/cashew_notif_chip_text"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/notif_chip_4"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/notification_chip_normal"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="7dp"
+            android:paddingEnd="6dp">
+
+            <ImageView
+                android:id="@+id/notif_chip_icon_4"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/notif_chip_label_4"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/cashew_notif_chip_text"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/notif_chip_5"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="@drawable/notification_chip_normal"
-            android:gravity="center"
-            android:paddingLeft="4dp"
-            android:paddingRight="4dp"
-            android:text="Health"
-            android:textColor="@color/cashew_notif_chip_text"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:singleLine="true"
-            android:ellipsize="end" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="7dp"
+            android:paddingEnd="6dp">
+
+            <ImageView
+                android:id="@+id/notif_chip_icon_5"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/notif_chip_label_5"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/cashew_notif_chip_text"
+                android:textSize="12sp" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- Utility row: Ignore | More/Back | Edit -->
     <LinearLayout
-        android:id="@+id/notif_row_actions"
         android:layout_width="match_parent"
-        android:layout_height="32dp"
-        android:layout_marginTop="5dp"
+        android:layout_height="40dp"
+        android:layout_marginTop="2dp"
         android:orientation="horizontal">
 
         <TextView
             android:id="@+id/btn_ignore"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:layout_marginEnd="4dp"
-            android:background="@drawable/notification_chip_danger"
-            android:gravity="center"
-            android:paddingLeft="4dp"
-            android:paddingRight="4dp"
-            android:text="Bỏ qua"
-            android:textColor="@color/cashew_notif_chip_danger_text"
-            android:textSize="11sp"
-            android:textStyle="bold"
+            android:gravity="center_vertical|start"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
             android:singleLine="true"
-            android:ellipsize="end" />
+            android:text="Bỏ qua"
+            android:textColor="@color/cashew_notif_action"
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btn_page"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:layout_marginEnd="4dp"
-            android:background="@drawable/notification_chip_normal"
             android:gravity="center"
-            android:paddingLeft="4dp"
-            android:paddingRight="4dp"
-            android:text="Khác +"
-            android:textColor="@color/cashew_notif_chip_text"
-            android:textSize="11sp"
-            android:textStyle="bold"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
             android:singleLine="true"
-            android:ellipsize="end" />
+            android:text="Xem tiếp"
+            android:textColor="@color/cashew_notif_action"
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btn_edit"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@drawable/notification_chip_normal"
-            android:gravity="center"
-            android:paddingLeft="4dp"
-            android:paddingRight="4dp"
-            android:text="Sửa tên"
-            android:textColor="@color/cashew_notif_chip_text"
-            android:textSize="11sp"
-            android:textStyle="bold"
+            android:gravity="center_vertical|end"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
             android:singleLine="true"
-            android:ellipsize="end" />
+            android:text="Sửa tên"
+            android:textColor="@color/cashew_notif_action"
+            android:textSize="13sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

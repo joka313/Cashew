@@ -33,22 +33,18 @@ object BankNotificationParser {
         "vn.com.vng.zalopay" to "ZaloPay"
     )
 
-    private val IGNORE_KEYWORDS = listOf(
-        "ma otp", "otp", "smart otp", "digital otp", "ma xac thuc",
-        "dang nhap", "thiet bi la", "mat khau", "doi mat khau",
-        "khuyen mai", "uu dai", "voucher", "giam gia", "quay thuong",
-        "trung thuong", "cap nhat sinh trac", "chao mung", "thong bao bao tri",
-        "mo tai khoan", "tich diem", "quang cao", "lai suat uu dai"
+    /** Never a payment alert, unless the text also carries a signed amount and a balance. */
+    private val SECURITY_OR_PROMO = Regex(
+        """\b(otp|ma xac thuc|dang nhap|thiet bi la|mat khau|khuyen mai|uu dai|voucher|giam gia""" +
+            """|quay thuong|trung thuong|sinh trac|bao tri|quang cao)\b"""
     )
 
-    private val OUT_VERBS = listOf(
-        "giam", "tru ", "bi tru", "thanh toan", "da chuyen", "chuyen di",
-        "chi tieu", "rut tien", "mua hang", "giao dich thanh toan", "phi "
+    private val OUT_VERBS = Regex(
+        """\b(giam|tru|thanh toan|da chuyen|chuyen di|chuyen tien|chi tieu|rut tien|mua hang|phi)\b"""
     )
 
-    private val IN_VERBS = listOf(
-        "tang", "cong ", "duoc cong", "nhan duoc", "nhan tien", "nhan tu",
-        "hoan tien", "cashback", "tra lai", "hach toan lai", "chuyen den", "nap tien thanh cong"
+    private val IN_VERBS = Regex(
+        """\b(tang|cong(?! ty)|nhan duoc|nhan tien|nhan tu|hoan tien|cashback|tra lai|hach toan lai|chuyen den|nap tien)\b"""
     )
 
     private val LOCAL_KEYWORD_MAP: List<Pair<List<String>, List<String>>> = listOf(
@@ -103,19 +99,37 @@ object BankNotificationParser {
     )
 
     private val REF_PATTERN = Pattern.compile("""\b(FT\d{8,}|MBVCB\.[A-Z0-9.]+)\b""", Pattern.CASE_INSENSITIVE)
+    private const val FLAGS = Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE
+    private const val AMOUNT = """(\d{1,3}(?:[.,]\d{3})+|\d+)"""
+    private const val CURRENCY = """\s*(?:VND|VNĐ|₫|đ|d)(?![\p{L}])"""
+
     private val BALANCE_SEGMENT_PATTERN = Pattern.compile(
-        """(?i)(?:\|\s*)?(?:SD|So\s*du|Số\s*dư|Balance|SD\s*kha\s*dung)\s*[:\-]?\s*[+\-]?\s*[\d.,]+\s*(?:VND|VNĐ|₫|đ)?"""
+        """(?:\|\s*)?(?<!\p{L})(?:SD|So\s*du|Số\s*dư|Balance)""" +
+            """(?:\s+(?:TK|kha\s*dung|khả\s*dụng|hien\s*tai|hiện\s*tại|cuoi|cuối|moi|mới|la|là|sau\s*GD))*""" +
+            """\s*[:\-]?\s*[+\-]?\s*(?:\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:VND|VNĐ|₫|đ)?""",
+        FLAGS
     )
+    private val LABELLED_AMOUNT_PATTERN = Pattern.compile(
+        """(?<!\p{L})(?:GD|PS|Bien\s*dong|Biến\s*động|So\s*tien(?:\s*GD)?|Số\s*tiền(?:\s*GD)?)\s*[:\-]?\s*([+\-])\s*$AMOUNT""",
+        FLAGS
+    )
+
+    // Without a label the number must look like money, or dates (12-05-2026), masked account
+    // numbers (xxx-123) and phone numbers (+8490...) would be read as amounts.
     private val SIGNED_AMOUNT_PATTERN = Pattern.compile(
-        """(?:GD|PS|Bien\s*dong|Biến\s*động|So\s*tien|Số\s*tiền)?\s*[:\-]?\s*([+\-])\s*(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:VND|VNĐ|₫|đ)?""",
-        Pattern.CASE_INSENSITIVE
+        """(?<![\p{L}\d])([+\-])\s*(?:(\d{1,3}(?:[.,]\d{3})+)|(\d+)$CURRENCY)""",
+        FLAGS
     )
     private val UNSIGNED_AMOUNT_PATTERN = Pattern.compile(
-        """(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:VND|VNĐ|₫|đ)\b""",
-        Pattern.CASE_INSENSITIVE
+        """(?<![\d.,])(\d{1,3}(?:[.,]\d{3})+|\d{4,})$CURRENCY""",
+        FLAGS
     )
     private val CONTENT_LABEL_PATTERN = Pattern.compile(
-        """(?i)(?:ND|Noi\s*dung|Nội\s*dung|Ref|Loi\s*nhan|Lời\s*nhắn)\s*[:\-]\s*(.+)$"""
+        """(?<!\p{L})(?:ND|Noi\s*dung|Nội\s*dung|Ref|Loi\s*nhan|Lời\s*nhắn)\s*[:\-]\s*([^|\n]+)""",
+        FLAGS
+    )
+    private val TRANSACTION_MARKER = Regex(
+        """(\bvnd\b|\dvnd\b|₫|\dd\b|\bgd\s*:|\bps\s*:|tai khoan|bien dong|so du|thanh toan|chuyen tien|chuyen khoan)"""
     )
 
     fun stripDiacritics(input: String): String {
@@ -134,64 +148,46 @@ object BankNotificationParser {
         notifText: String
     ): ParsedBankNotification? {
         val rawCombined = listOf(notifTitle, notifText)
-            .map { it.trim() }
+            .map { Normalizer.normalize(it, Normalizer.Form.NFC).trim() }
             .filter { it.isNotEmpty() }
             .joinToString(" | ")
         if (rawCombined.length < 6) return null
 
         val normLower = stripDiacritics(rawCombined).lowercase(Locale.ROOT)
-        // Strict ignore for OTP / security / promos
-        if (IGNORE_KEYWORDS.any { normLower.contains(it) }) {
-            // Allow genuine balance changes even if text mentions "lai" in interest
-            val hasRealAmount = SIGNED_AMOUNT_PATTERN.matcher(rawCombined).find() ||
-                UNSIGNED_AMOUNT_PATTERN.matcher(rawCombined).find()
-            val isOtpOrPromo = normLower.contains("otp") || normLower.contains("mat khau") ||
-                normLower.contains("dang nhap") || normLower.contains("voucher") ||
-                normLower.contains("khuyen mai") || normLower.contains("uu dai") ||
-                normLower.contains("quay thuong") || normLower.contains("bao tri")
-            if (isOtpOrPromo || !hasRealAmount) return null
-        }
-
-        // Remove balance section before matching transaction amount
+        // The balance is also an amount: remove it before looking for the payment itself
         val withoutBalance = BALANCE_SEGMENT_PATTERN.matcher(rawCombined).replaceAll(" ")
+        val hasBalance = withoutBalance != rawCombined
 
         var transferType: String? = null
         var amount = 0.0
-
-        val signedMatcher = SIGNED_AMOUNT_PATTERN.matcher(withoutBalance)
-        if (signedMatcher.find()) {
-            val sign = signedMatcher.group(1)
-            val numRaw = signedMatcher.group(2) ?: ""
-            val parsedNum = parseVnNumber(numRaw)
-            if (parsedNum > 0) {
-                transferType = if (sign == "+") "in" else "out"
-                amount = parsedNum
-            }
+        val signed = findSignedAmount(withoutBalance)
+        if (signed != null) {
+            transferType = signed.first
+            amount = signed.second
         }
 
-        if (amount <= 0.0) {
+        // "Mã OTP cho giao dịch 500,000VND" is not a payment, but a real balance change whose
+        // message happens to say "voucher" or "hotpot" is.
+        val isCertainlyBalanceChange = signed != null && hasBalance
+        if (!isCertainlyBalanceChange && SECURITY_OR_PROMO.containsMatchIn(normLower)) return null
+
+        if (signed == null) {
             val unsignedMatcher = UNSIGNED_AMOUNT_PATTERN.matcher(withoutBalance)
             if (unsignedMatcher.find()) {
-                val parsedNum = parseVnNumber(unsignedMatcher.group(1) ?: "")
-                if (parsedNum > 0) {
-                    amount = parsedNum
-                    transferType = inferDirection(normLower)
-                }
+                amount = parseVnNumber(unsignedMatcher.group(1) ?: "")
+                transferType = inferDirection(withoutBalance)
             }
         }
 
         if (amount <= 0.0 || transferType == null) return null
-        // Must look like a real transaction alert (avoid random phone numbers or dates)
-        val hasCurrencyOrMarker = Regex("""(?i)(VND|VNĐ|₫|\bđ\b|\bGD\s*:|\bPS\s*:|tai\s*khoan|tài\s*khoản|bien\s*dong|biến\s*động|so\s*du|số\s*dư|thanh\s*toan|chuyen\s*tien|chuyen\s*khoan)""")
-            .containsMatchIn(rawCombined)
-        if (!hasCurrencyOrMarker) return null
+        if (!TRANSACTION_MARKER.containsMatchIn(normLower)) return null
 
         val refMatcher = REF_PATTERN.matcher(rawCombined)
         val referenceCode = if (refMatcher.find()) refMatcher.group(1) else null
 
-        val contentMatcher = CONTENT_LABEL_PATTERN.matcher(rawCombined)
+        val contentMatcher = CONTENT_LABEL_PATTERN.matcher(withoutBalance)
         val extractedContent = if (contentMatcher.find()) {
-            contentMatcher.group(1)?.trim()?.take(360) ?: rawCombined.take(360)
+            contentMatcher.group(1)?.trim().orEmpty().ifEmpty { rawCombined }.take(360)
         } else {
             notifText.trim().ifEmpty { rawCombined }.take(360)
         }
@@ -218,9 +214,36 @@ object BankNotificationParser {
         return digitsOnly.toDoubleOrNull() ?: 0.0
     }
 
-    private fun inferDirection(normLower: String): String? {
-        if (IN_VERBS.any { normLower.contains(it) }) return "in"
-        if (OUT_VERBS.any { normLower.contains(it) }) return "out"
+    private fun findSignedAmount(text: String): Pair<String, Double>? {
+        val labelled = LABELLED_AMOUNT_PATTERN.matcher(text)
+        if (labelled.find()) {
+            val value = parseVnNumber(labelled.group(2) ?: "")
+            if (value > 0) return (if (labelled.group(1) == "+") "in" else "out") to value
+        }
+        val bare = SIGNED_AMOUNT_PATTERN.matcher(text)
+        while (bare.find()) {
+            val value = parseVnNumber(bare.group(2) ?: bare.group(3) ?: "")
+            if (value > 0) return (if (bare.group(1) == "+") "in" else "out") to value
+        }
+        return null
+    }
+
+    /**
+     * The verb closest to the amount decides. The transfer message is left out first, because
+     * people write things like "quà tặng" or "công ty" there.
+     */
+    private fun inferDirection(text: String): String? {
+        val contentStart = CONTENT_LABEL_PATTERN.matcher(text).let { if (it.find()) it.start() else text.length }
+        for (part in listOf(text.substring(0, contentStart), text)) {
+            val norm = stripDiacritics(part).lowercase(Locale.ROOT)
+            val amountAt = UNSIGNED_AMOUNT_PATTERN.matcher(norm).let { if (it.find()) it.start() else 0 }
+            fun distance(verbs: Regex): Int? =
+                verbs.findAll(norm).minOfOrNull { kotlin.math.abs(it.range.first - amountAt) }
+            val inDistance = distance(IN_VERBS)
+            val outDistance = distance(OUT_VERBS)
+            if (inDistance == null && outDistance == null) continue
+            return if ((inDistance ?: Int.MAX_VALUE) < (outDistance ?: Int.MAX_VALUE)) "in" else "out"
+        }
         return null
     }
 
@@ -244,6 +267,27 @@ object BankNotificationParser {
             .trim(' ', '-', '.', ':', '/', '|')
         if (cleaned.isEmpty()) return "Chuyển khoản $gateway"
         return cleaned.replaceFirstChar { it.uppercase() }.take(80)
+    }
+
+    /**
+     * Turns what the user typed in the notification into one of their categories. Accents and case
+     * do not matter, part of a name is enough, and "ăn uống" or "grab" also find Dining / Transit.
+     */
+    fun matchTypedCategory(typed: String, categories: List<String>): String? {
+        fun norm(v: String) = stripDiacritics(v).lowercase(Locale.ROOT).trim()
+        val wanted = norm(typed)
+        if (wanted.isEmpty()) return null
+        categories.firstOrNull { norm(it) == wanted }?.let { return it }
+        if (wanted.length >= 2) {
+            categories.firstOrNull { norm(it).startsWith(wanted) }?.let { return it }
+            categories.firstOrNull { norm(it).contains(wanted) }?.let { return it }
+        }
+        for ((aliases, keywords) in LOCAL_KEYWORD_MAP) {
+            val hit = aliases.any { norm(it) == wanted } || keywords.any { norm(it) == wanted }
+            if (!hit) continue
+            categories.firstOrNull { cat -> aliases.any { norm(it) == norm(cat) } }?.let { return it }
+        }
+        return null
     }
 
     fun predictLocalCategory(

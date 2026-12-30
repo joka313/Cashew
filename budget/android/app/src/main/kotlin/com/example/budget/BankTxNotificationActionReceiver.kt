@@ -3,7 +3,7 @@ package com.budget.tracker_app
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import java.util.concurrent.Executors
+import androidx.core.app.RemoteInput
 
 class BankTxNotificationActionReceiver : BroadcastReceiver() {
     companion object {
@@ -13,11 +13,12 @@ class BankTxNotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_RESTORE = "com.budget.tracker_app.NOTIF_RESTORE"
         const val ACTION_REOPEN = "com.budget.tracker_app.NOTIF_REOPEN"
 
+        const val ACTION_TYPED_CATEGORY = "com.budget.tracker_app.NOTIF_TYPED_CATEGORY"
+
+        const val KEY_TYPED_CATEGORY = "typed_category"
         const val EXTRA_TX_ID = "tx_id"
         const val EXTRA_CATEGORY = "category"
         const val EXTRA_PAGE = "page"
-
-        private val executor = Executors.newSingleThreadExecutor()
 
         fun notifyFlutterChanged(context: Context) {
             val intent = Intent(CashewNativeStore.ACTION_BANK_TX_CHANGED).apply {
@@ -29,128 +30,61 @@ class BankTxNotificationActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val txId = intent.getStringExtra(EXTRA_TX_ID) ?: return
-        val cached = CashewNativeStore.getCachedTx(context, txId) ?: return
+        val tx = CashewNativeStore.getCachedTx(context, txId) ?: return
 
         when (intent.action) {
-            ACTION_PAGE -> {
-                val page = intent.getIntExtra(EXTRA_PAGE, 0)
-                BankTxNotificationHelper.showInteractiveNotification(context, cached, page = page)
-            }
+            ACTION_PAGE ->
+                BankTxNotificationHelper.showChooser(context, tx, page = intent.getIntExtra(EXTRA_PAGE, 0))
 
-            ACTION_REOPEN -> {
-                BankTxNotificationHelper.showInteractiveNotification(context, cached, page = 0)
-            }
+            ACTION_REOPEN -> BankTxNotificationHelper.showChooser(context, tx)
 
             ACTION_SELECT_CATEGORY -> {
                 val category = intent.getStringExtra(EXTRA_CATEGORY)?.trim().orEmpty()
-                if (category.isEmpty()) return
-                val updated = cached.copy(
-                    categoryName = category,
-                    status = "active",
-                    updatedAt = CashewNativeStore.nowIsoUtc()
-                )
-                CashewNativeStore.cacheTx(context, updated)
-                CashewNativeStore.enqueuePendingUpdate(context, updated)
-                BankTxNotificationHelper.showConfirmedNotification(
-                    context,
-                    updated,
-                    "Đã lưu & đồng bộ quy tắc học tự động"
-                )
-                notifyFlutterChanged(context)
+                if (category.isNotEmpty()) saveCategory(context, txId, category)
+            }
 
-                val pendingResult = goAsync()
-                val appContext = context.applicationContext
-                executor.execute {
-                    try {
-                        val serverUpdated = BankWorkerApiClient.classify(
-                            appContext,
-                            txId = txId,
-                            action = "category",
-                            categoryName = category
-                        )
-                        if (serverUpdated != null) {
-                            val merged = updated.copy(
-                                updatedAt = serverUpdated.updatedAt.ifBlank { updated.updatedAt },
-                                title = serverUpdated.title.ifBlank { updated.title }
-                            )
-                            CashewNativeStore.cacheTx(appContext, merged)
-                            CashewNativeStore.enqueuePendingUpdate(appContext, merged)
-                            notifyFlutterChanged(appContext)
-                        }
-                    } finally {
-                        pendingResult.finish()
-                    }
+            ACTION_TYPED_CATEGORY -> {
+                val typed = RemoteInput.getResultsFromIntent(intent)
+                    ?.getCharSequence(KEY_TYPED_CATEGORY)?.toString().orEmpty()
+                val category = BankNotificationParser.matchTypedCategory(
+                    typed,
+                    CashewNativeStore.getCategories(context, tx.transferType)
+                )
+                if (category != null) {
+                    saveCategory(context, txId, category)
+                } else {
+                    BankTxNotificationHelper.showChooser(
+                        context,
+                        tx,
+                        message = "Không có danh mục \"${typed.trim().take(30)}\". Nhập lại hoặc chạm để xem hết."
+                    )
                 }
             }
 
-            ACTION_IGNORE -> {
-                val updated = cached.copy(
-                    status = "ignored",
-                    updatedAt = CashewNativeStore.nowIsoUtc()
-                )
-                CashewNativeStore.cacheTx(context, updated)
-                CashewNativeStore.enqueuePendingUpdate(context, updated)
-                BankTxNotificationHelper.showIgnoredNotification(context, updated, autoIgnored = false)
-                notifyFlutterChanged(context)
-
-                val pendingResult = goAsync()
-                val appContext = context.applicationContext
-                executor.execute {
-                    try {
-                        val serverUpdated = BankWorkerApiClient.classify(
-                            appContext,
-                            txId = txId,
-                            action = "ignore"
-                        )
-                        if (serverUpdated != null) {
-                            CashewNativeStore.enqueuePendingUpdate(
-                                appContext,
-                                updated.copy(updatedAt = serverUpdated.updatedAt.ifBlank { updated.updatedAt })
-                            )
-                            notifyFlutterChanged(appContext)
-                        }
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
+            ACTION_IGNORE -> decide(context, txId, ignored = true) {
+                BankTxNotificationHelper.showIgnored(context, it)
             }
 
-            ACTION_RESTORE -> {
-                val updated = cached.copy(
-                    status = "active",
-                    updatedAt = CashewNativeStore.nowIsoUtc()
-                )
-                CashewNativeStore.cacheTx(context, updated)
-                CashewNativeStore.enqueuePendingUpdate(context, updated)
-                BankTxNotificationHelper.showInteractiveNotification(
-                    context,
-                    updated,
-                    page = 0,
-                    statusBanner = "Đã khôi phục · chọn loại giao dịch:"
-                )
-                notifyFlutterChanged(context)
-
-                val pendingResult = goAsync()
-                val appContext = context.applicationContext
-                executor.execute {
-                    try {
-                        val serverUpdated = BankWorkerApiClient.classify(
-                            appContext,
-                            txId = txId,
-                            action = "restore"
-                        )
-                        if (serverUpdated != null) {
-                            CashewNativeStore.enqueuePendingUpdate(
-                                appContext,
-                                updated.copy(updatedAt = serverUpdated.updatedAt.ifBlank { updated.updatedAt })
-                            )
-                            notifyFlutterChanged(appContext)
-                        }
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
+            ACTION_RESTORE -> decide(context, txId, ignored = false) {
+                BankTxNotificationHelper.showChooser(context, it, message = "Đã khôi phục. Chọn danh mục:")
             }
         }
+    }
+
+    private fun saveCategory(context: Context, txId: String, category: String) =
+        decide(context, txId, ignored = false, category = category) {
+            BankTxNotificationHelper.showConfirmed(context, it)
+        }
+
+    private fun decide(
+        context: Context,
+        txId: String,
+        ignored: Boolean,
+        category: String? = null,
+        show: (BankTxRecord) -> Unit
+    ) {
+        // Keeps the process alive while the choice is sent
+        val pending: PendingResult? = goAsync()
+        BankTxDecisions.apply(context, txId, ignored, category) { pending?.finish() }?.let(show)
     }
 }

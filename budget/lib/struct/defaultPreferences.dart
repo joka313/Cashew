@@ -149,6 +149,10 @@ Future<Map<String, dynamic>> getDefaultPreferences() async {
     "widgetDefaultBudgetPk": "",
     "widgetHideAmounts": false,
     "widgetShowTxCount": true,
+    // "both", "bankapps" or "sepay"
+    "bankTxSource": "both",
+    // "grid", "buttons" or "reply"
+    "bankNotificationStyle": "grid",
     "cloudflareBankInboxCursor": "",
     "lastCloudflareSync": "",
     "lastBankInboxSync": "",

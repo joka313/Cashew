@@ -194,7 +194,9 @@ class _CheckWidgetLaunchState extends State<CheckWidgetLaunch> {
 
 Future<void> _updateAllProviders() async {
   for (final String provider in kAllAndroidWidgetProviders) {
-    await HomeWidget.updateWidget(name: provider);
+    // Spelled out because the test app's package name differs from the code's
+    await HomeWidget.updateWidget(
+        qualifiedAndroidName: "com.budget.tracker_app.$provider");
   }
 }
 

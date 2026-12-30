@@ -10,6 +10,7 @@ import 'package:budget/struct/bankNotificationHelpers.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/syncClient.dart';
+import 'package:budget/struct/testBuild.dart';
 import 'package:budget/widgets/globalSnackbar.dart';
 import 'package:budget/widgets/navigationFramework.dart';
 import 'package:budget/widgets/openPopup.dart';
@@ -391,6 +392,8 @@ Future<void> _pushCategoriesToCloudflare({
   required String baseUrl,
   required String token,
 }) async {
+  // This replaces the server's whole category list
+  if (isCashewTestBuild) return;
   try {
     final List<TransactionCategory> cats =
         await database.getAllCategories(includeSubCategories: false);
@@ -585,6 +588,8 @@ Future<bool> _uploadCurrentClientToCloudflare({
   required int txCount,
   bool force = false,
 }) async {
+  // Other devices, including the real app, would merge whatever is uploaded
+  if (isCashewTestBuild) return false;
   await backupSettings();
   final DBFileInfo dbInfo = await getCurrentDBFileInfo();
   final Uri uri = Uri.parse(
@@ -702,6 +707,8 @@ Future<CloudflareSyncResult> syncWithCloudflare({
       clients: clients,
     );
 
+    await BankNotificationBridge.instance.syncNativeConfig();
+    await BankNotificationBridge.instance.syncInboxNow();
     final int importedBankTx = await pullBankInboxFromCloudflare(
       baseUrl: baseUrl,
       token: token,
@@ -824,7 +831,7 @@ Future<List<CloudflareSnapshotInfo>> listCloudflareSnapshots() async {
 }
 
 Future<bool> createCloudflareSnapshot({String reason = "manual"}) async {
-  if (!isCloudflareSyncConfigured) return false;
+  if (!isCloudflareSyncConfigured || isCashewTestBuild) return false;
   final String baseUrl = normalizeCloudflareWorkerUrl(
     (appStateSettings["cloudflareWorkerUrl"] ?? "").toString(),
   );

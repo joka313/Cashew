@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/cloudflareSync.dart';
 import 'package:budget/struct/databaseGlobal.dart';
@@ -133,10 +134,42 @@ class BankNotificationBridge {
         "enabledPackages": enabledPackages,
         "expenseCategories": expenseCats,
         "incomeCategories": incomeCats,
+        "source": (appStateSettings["bankTxSource"] ?? "both").toString(),
+        "style": (appStateSettings["bankNotificationStyle"] ?? "grid").toString(),
+        "categoryLooks": [
+          for (final TransactionCategory c in cats)
+            {
+              "name": c.name.trim(),
+              if (c.colour != null) "color": HexColor(c.colour).value,
+              if (c.iconName != null) "icon": c.iconName,
+              if (c.emojiIconName != null) "emoji": c.emojiIconName,
+            },
+        ],
       });
     } catch (e) {
       print("BankNotificationBridge.syncNativeConfig failed: $e");
     }
+  }
+
+  /// Sends category changes made in notifications and announces anything new.
+  /// Call before reading the inbox, otherwise the server's older category would
+  /// replace the one just chosen.
+  Future<void> syncInboxNow() async {
+    if (!isSupported) return;
+    try {
+      await _channel
+          .invokeMethod("syncInboxNow")
+          .timeout(const Duration(seconds: 20));
+    } catch (e) {
+      print("BankNotificationBridge.syncInboxNow failed: $e");
+    }
+  }
+
+  Future<void> openBatterySettings() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod("openBatterySettings");
+    } catch (_) {}
   }
 
   Future<int> drainAndImportPendingTransactions() async {
@@ -184,11 +217,11 @@ class BankNotificationBridge {
     return applied;
   }
 
-  Future<void> sendTestNotification() async {
+  Future<void> sendTestNotification(String style) async {
     if (!isSupported) return;
     try {
       await syncNativeConfig();
-      await _channel.invokeMethod("sendTestNotification");
+      await _channel.invokeMethod("sendTestNotification", {"style": style});
     } catch (e) {
       print("BankNotificationBridge.sendTestNotification failed: $e");
     }

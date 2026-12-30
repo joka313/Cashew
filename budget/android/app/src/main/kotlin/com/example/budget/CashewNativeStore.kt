@@ -24,7 +24,9 @@ data class BankTxRecord(
     val status: String,
     val updatedAt: String,
     val suggestions: List<String>,
-    val categories: List<String>
+    val categories: List<String>,
+    /** When the server first saw this transaction (ISO UTC). Empty for local records. */
+    val createdAt: String = ""
 ) {
     fun toJsonObject(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -38,6 +40,7 @@ data class BankTxRecord(
         put("category_name", categoryName)
         put("status", status)
         put("updated_at", updatedAt)
+        put("created_at", createdAt)
         put("suggestions", JSONArray(suggestions))
         put("categories", JSONArray(categories))
     }
@@ -76,7 +79,8 @@ data class BankTxRecord(
             if (categories.isEmpty()) {
                 categories.addAll(fallbackCategories)
             }
-            val refRaw = obj.optString("reference_code", "").trim()
+            // JSONObject.optString turns an explicit JSON null into the text "null"
+            val refRaw = if (obj.isNull("reference_code")) "" else obj.optString("reference_code", "").trim()
             return BankTxRecord(
                 id = obj.optString("id", ""),
                 gateway = obj.optString("gateway", "MBBank").ifBlank { "MBBank" },
@@ -90,11 +94,24 @@ data class BankTxRecord(
                 status = obj.optString("status", "active").ifBlank { "active" },
                 updatedAt = obj.optString("updated_at", ""),
                 suggestions = suggestions,
-                categories = categories
+                categories = categories,
+                createdAt = obj.optString("created_at", "")
             )
         }
     }
 }
+
+/** How a category looks inside Cashew, so notifications can show the same badge. */
+data class CategoryLook(val color: Int?, val iconName: String?, val emoji: String?)
+
+/** What the user decided about a transaction, waiting to reach the server. */
+data class PendingDecision(
+    val txId: String,
+    val ignored: Boolean,
+    val categoryName: String?,
+    val title: String?,
+    val revision: Long
+)
 
 object CashewNativeStore {
     const val PREFS_NAME = "cashew_bank_native_prefs"
@@ -112,6 +129,27 @@ object CashewNativeStore {
     private const val KEY_PENDING_UPDATES = "pending_updates"
     private const val KEY_TX_CACHE = "tx_cache"
     private const val KEY_RECENT_LOGS = "recent_logs"
+    private const val KEY_SOURCE = "tx_source"
+    private const val KEY_STYLE = "notification_style"
+    private const val KEY_CATEGORY_LOOKS = "category_looks"
+    private const val KEY_DECISIONS = "pending_decisions"
+    private const val KEY_LOCAL_ALIASES = "local_aliases"
+
+    const val LOCAL_PREFIX = "local_"
+    const val TEST_PREFIX = "test_"
+
+    // Where new transactions are detected
+    const val SOURCE_SEPAY = "sepay"
+    const val SOURCE_BANK_APPS = "bankapps"
+    const val SOURCE_BOTH = "both"
+
+    // How the category is changed from the notification
+    const val STYLE_GRID = "grid"
+    const val STYLE_BUTTONS = "buttons"
+    const val STYLE_REPLY = "reply"
+
+    private const val MAX_CACHED_TX = 200
+    private const val MAX_NOTIFIED_IDS = 500
 
     val DEFAULT_PACKAGES: Set<String> = setOf("com.mbmobile", "com.vnpay.vpbankonline")
 
@@ -153,14 +191,33 @@ object CashewNativeStore {
         listenerEnabled: Boolean,
         enabledPackages: Set<String>,
         expenseCategories: List<String>,
-        incomeCategories: List<String>
+        incomeCategories: List<String>,
+        source: String = SOURCE_BOTH,
+        style: String = STYLE_GRID,
+        categoryLooks: Map<String, CategoryLook> = emptyMap()
     ) {
         val cleanedUrl = workerUrl.trim().trimEnd('/')
+        val previousUrl = getWorkerUrl(context)
         prefs(context).edit().apply {
+            // A different server has its own timeline: start again from its history
+            if (previousUrl.isNotEmpty() && previousUrl != cleanedUrl) remove(KEY_LAST_INBOX_CURSOR)
+            putString(KEY_SOURCE, source)
+            putString(KEY_STYLE, style)
+            if (categoryLooks.isNotEmpty()) {
+                val looks = JSONObject()
+                categoryLooks.forEach { (name, look) ->
+                    looks.put(name.lowercase(Locale.ROOT), JSONObject().apply {
+                        look.color?.let { put("color", it) }
+                        look.iconName?.let { put("icon", it) }
+                        look.emoji?.let { put("emoji", it) }
+                    })
+                }
+                putString(KEY_CATEGORY_LOOKS, looks.toString())
+            }
             putString(KEY_WORKER_URL, cleanedUrl)
             putString(KEY_SYNC_TOKEN, syncToken.trim())
             putBoolean(KEY_LISTENER_ENABLED, listenerEnabled)
-            putStringSet(KEY_ENABLED_PACKAGES, enabledPackages.ifEmpty { DEFAULT_PACKAGES })
+            putStringSet(KEY_ENABLED_PACKAGES, enabledPackages)
             if (expenseCategories.isNotEmpty()) {
                 putString(KEY_EXPENSE_CATEGORIES, JSONArray(expenseCategories).toString())
             }
@@ -185,6 +242,28 @@ object CashewNativeStore {
 
     fun getEnabledPackages(context: Context): Set<String> =
         prefs(context).getStringSet(KEY_ENABLED_PACKAGES, DEFAULT_PACKAGES) ?: DEFAULT_PACKAGES
+
+    fun getSource(context: Context): String =
+        prefs(context).getString(KEY_SOURCE, SOURCE_BOTH) ?: SOURCE_BOTH
+
+    fun getStyle(context: Context): String =
+        prefs(context).getString(KEY_STYLE, STYLE_GRID) ?: STYLE_GRID
+
+    fun readsBankApps(context: Context): Boolean =
+        isListenerEnabled(context) && getSource(context) != SOURCE_SEPAY
+
+    fun notifiesFromSePay(context: Context): Boolean =
+        isListenerEnabled(context) && getSource(context) != SOURCE_BANK_APPS
+
+    fun getCategoryLook(context: Context, categoryName: String): CategoryLook? {
+        val obj = readJsonObject(context, KEY_CATEGORY_LOOKS)
+            .optJSONObject(categoryName.trim().lowercase(Locale.ROOT)) ?: return null
+        return CategoryLook(
+            color = if (obj.has("color")) obj.optInt("color") else null,
+            iconName = obj.optString("icon", "").ifBlank { null },
+            emoji = obj.optString("emoji", "").ifBlank { null }
+        )
+    }
 
     fun getLastInboxCursor(context: Context): String =
         prefs(context).getString(KEY_LAST_INBOX_CURSOR, "") ?: ""
@@ -256,27 +335,25 @@ object CashewNativeStore {
         return ordered
     }
 
+    /**
+     * Marks a transaction as announced. Returns true only for the first caller, so SePay and the
+     * bank app reporting the same payment at the same moment still produce one notification.
+     */
     @Synchronized
-    fun hasNotified(context: Context, txId: String): Boolean {
-        val arr = readJsonArray(context, KEY_NOTIFIED_TX_IDS)
-        for (i in 0 until arr.length()) {
-            if (arr.optString(i) == txId) return true
-        }
-        return false
-    }
-
-    @Synchronized
-    fun markNotified(context: Context, txId: String) {
-        if (txId.isBlank()) return
-        val list = mutableListOf<String>()
+    fun claimNotification(context: Context, txId: String): Boolean {
+        if (txId.isBlank()) return false
+        val ids = mutableListOf<String>()
         val arr = readJsonArray(context, KEY_NOTIFIED_TX_IDS)
         for (i in 0 until arr.length()) {
             val v = arr.optString(i)
-            if (v.isNotBlank() && v != txId) list.add(v)
+            if (v == txId) return false
+            if (v.isNotBlank()) ids.add(v)
         }
-        list.add(txId)
-        val trimmed = if (list.size > 100) list.takeLast(100) else list
-        prefs(context).edit().putString(KEY_NOTIFIED_TX_IDS, JSONArray(trimmed).toString()).apply()
+        ids.add(txId)
+        prefs(context).edit()
+            .putString(KEY_NOTIFIED_TX_IDS, JSONArray(ids.takeLast(MAX_NOTIFIED_IDS)).toString())
+            .apply()
+        return true
     }
 
     @Synchronized
@@ -308,7 +385,7 @@ object CashewNativeStore {
     fun cacheTx(context: Context, tx: BankTxRecord) {
         val map = readJsonObject(context, KEY_TX_CACHE)
         map.put(tx.id, tx.toJsonObject().apply { put("_cachedAt", System.currentTimeMillis()) })
-        // Keep capped at 30 most recent entries
+        // Keep only the most recent entries
         val keys = mutableListOf<Pair<String, Long>>()
         val it = map.keys()
         while (it.hasNext()) {
@@ -316,9 +393,9 @@ object CashewNativeStore {
             val ts = map.optJSONObject(k)?.optLong("_cachedAt", 0L) ?: 0L
             keys.add(k to ts)
         }
-        if (keys.size > 30) {
+        if (keys.size > MAX_CACHED_TX) {
             keys.sortBy { it.second }
-            for (i in 0 until keys.size - 30) {
+            for (i in 0 until keys.size - MAX_CACHED_TX) {
                 map.remove(keys[i].first)
             }
         }
@@ -327,14 +404,120 @@ object CashewNativeStore {
 
     @Synchronized
     fun getCachedTx(context: Context, txId: String): BankTxRecord? {
-        val obj = readJsonObject(context, KEY_TX_CACHE).optJSONObject(txId) ?: return null
+        val obj = readJsonObject(context, KEY_TX_CACHE).optJSONObject(resolveId(context, txId)) ?: return null
         val type = if (obj.optString("transfer_type", "out") == "in") "in" else "out"
         return BankTxRecord.fromJsonObject(obj, getCategories(context, type))
     }
 
     @Synchronized
+    fun getAllCachedTx(context: Context): List<BankTxRecord> {
+        val map = readJsonObject(context, KEY_TX_CACHE)
+        return map.keys().asSequence().mapNotNull { map.optJSONObject(it) }
+            .map { BankTxRecord.fromJsonObject(it) }.toList()
+    }
+
+    /** Payments recorded while the server was unreachable and not matched to a server entry yet. */
+    fun getUnsentLocalTx(context: Context): List<BankTxRecord> =
+        getAllCachedTx(context).filter { it.id.startsWith(LOCAL_PREFIX) }
+
+    /** Follows a local id to the server id that replaced it. */
+    fun resolveId(context: Context, txId: String): String =
+        if (txId.startsWith(LOCAL_PREFIX)) {
+            readJsonObject(context, KEY_LOCAL_ALIASES).optString(txId, "").ifBlank { txId }
+        } else {
+            txId
+        }
+
+    /** The id the visible notification was posted under, which may be an earlier local id. */
+    fun notificationKey(context: Context, txId: String): String {
+        val aliases = readJsonObject(context, KEY_LOCAL_ALIASES)
+        return aliases.keys().asSequence().firstOrNull { aliases.optString(it) == txId } ?: txId
+    }
+
+    /**
+     * Replaces an offline record with its server entry, keeping whatever the user already chose.
+     * The local row is removed from Cashew so the payment is not counted twice.
+     */
+    @Synchronized
+    fun replaceLocalTx(context: Context, local: BankTxRecord, server: BankTxRecord): BankTxRecord {
+        val decisions = readJsonObject(context, KEY_DECISIONS)
+        decisions.optJSONObject(local.id)?.let {
+            decisions.put(server.id, it)
+            decisions.remove(local.id)
+        }
+        val aliases = readJsonObject(context, KEY_LOCAL_ALIASES).apply { put(local.id, server.id) }
+        val cache = readJsonObject(context, KEY_TX_CACHE).apply { remove(local.id) }
+        prefs(context).edit()
+            .putString(KEY_DECISIONS, decisions.toString())
+            .putString(KEY_LOCAL_ALIASES, trimOldest(aliases, 50).toString())
+            .putString(KEY_TX_CACHE, cache.toString())
+            .apply()
+        enqueuePendingUpdate(context, local.copy(status = "ignored"))
+        val merged = withDecision(context, server)
+        cacheTx(context, merged)
+        enqueuePendingUpdate(context, merged)
+        return merged
+    }
+
+    /** Local ids start with a timestamp, so sorting them by name is sorting them by age. */
+    private fun trimOldest(obj: JSONObject, max: Int): JSONObject {
+        val keys = obj.keys().asSequence().toList().sorted()
+        keys.dropLast(max).forEach { obj.remove(it) }
+        return obj
+    }
+
+    @Synchronized
+    fun saveDecision(context: Context, txId: String, ignored: Boolean, category: String?, title: String?) {
+        if (txId.startsWith(TEST_PREFIX)) return
+        val all = readJsonObject(context, KEY_DECISIONS)
+        val previous = all.optJSONObject(txId)
+        val entry = JSONObject().apply {
+            put("ignored", ignored)
+            put("category", category ?: previous?.optString("category", "") ?: "")
+            put("title", title ?: previous?.optString("title", "") ?: "")
+            put("rev", maxOf(System.currentTimeMillis(), (previous?.optLong("rev") ?: 0L) + 1))
+        }
+        all.put(txId, entry)
+        prefs(context).edit().putString(KEY_DECISIONS, all.toString()).apply()
+    }
+
+    @Synchronized
+    fun getDecisions(context: Context): List<PendingDecision> {
+        val all = readJsonObject(context, KEY_DECISIONS)
+        return all.keys().asSequence().mapNotNull { id ->
+            val o = all.optJSONObject(id) ?: return@mapNotNull null
+            PendingDecision(
+                txId = id,
+                ignored = o.optBoolean("ignored"),
+                categoryName = o.optString("category", "").ifBlank { null },
+                title = o.optString("title", "").ifBlank { null },
+                revision = o.optLong("rev")
+            )
+        }.toList()
+    }
+
+    /** Forgets a decision once sent, unless the user changed it again in the meantime. */
+    @Synchronized
+    fun clearDecision(context: Context, decision: PendingDecision) {
+        val all = readJsonObject(context, KEY_DECISIONS)
+        if (all.optJSONObject(decision.txId)?.optLong("rev") != decision.revision) return
+        all.remove(decision.txId)
+        prefs(context).edit().putString(KEY_DECISIONS, all.toString()).apply()
+    }
+
+    /** Server data with the user's unsent choice on top, so a refresh never undoes it. */
+    fun withDecision(context: Context, tx: BankTxRecord): BankTxRecord {
+        val d = getDecisions(context).firstOrNull { it.txId == tx.id } ?: return tx
+        return tx.copy(
+            status = if (d.ignored) "ignored" else "active",
+            categoryName = d.categoryName ?: tx.categoryName,
+            title = d.title ?: tx.title
+        )
+    }
+
+    @Synchronized
     fun enqueuePendingUpdate(context: Context, tx: BankTxRecord) {
-        if (tx.id.startsWith("test_")) return
+        if (tx.id.startsWith(TEST_PREFIX)) return
         val arr = readJsonArray(context, KEY_PENDING_UPDATES)
         val updated = JSONArray()
         for (i in 0 until arr.length()) {
