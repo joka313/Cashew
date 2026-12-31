@@ -544,7 +544,7 @@ class BankTxFlowTest {
         listOf("Income")
     )
 
-    private fun expanded(width: Int = 290): View {
+    private fun expanded(width: Int = 284): View {
         val density = context.resources.displayMetrics.density
         val root = FrameLayout(context)
         val night = context.resources.configuration.isNightModeActive
@@ -571,6 +571,7 @@ class BankTxFlowTest {
         val tx = localTx().copy(id = "test_grid")
         CashewNativeStore.cacheTx(context, tx)
         BankTxNotificationHelper.showNewTransaction(context, tx)
+        assertEquals("a large icon would narrow the expanded view", null, shown().single().getLargeIcon())
         val density = context.resources.displayMetrics.density
         for (page in 0..1) {
             val root = expanded()

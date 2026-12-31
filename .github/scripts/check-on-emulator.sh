@@ -104,6 +104,11 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
   [ -n "$at" ] && adb shell input tap $at && sleep 2 && echo "OK    tapped $1" || { echo "FAIL  cannot see $1"; fail=1; return 1; }
 }
 on_device "content call --uri content://$P.bank --method syncConfig --arg '$looks'" > /dev/null
+wide_enough() { # below 68dp category names no longer fit
+  adb shell uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1
+  local dp; dp=$(adb shell cat /data/local/tmp/ui.xml | grep -oE "content-desc=\"$1\"[^>]*bounds=\"[^\"]*" | sed -E 's/.*\[([0-9]+),[0-9]+\]\[([0-9]+),.*/\1 \2/' | awk '{print int(($2-$1)/2); exit}')
+  [ "${dp:-0}" -ge 68 ] && echo "OK    categories are ${dp}dp wide" || { echo "FAIL  categories are only ${dp:-?}dp wide"; fail=1; }
+}
 clear_notifications() { # four or more would be shown as one group
   for app in $P com.android.shell; do adb shell service call notification 1 s16 $app i32 0 > /dev/null; done; sleep 1
 }
@@ -113,9 +118,12 @@ for mode in no yes; do
   amount=$([ $mode = no ] && echo 55 || echo 56)
   bank_says $amount,000 "ui$amount"
   expect_notification $amount.000 "announced (night: $mode)"
+  shade "shade-night-$mode-banner"
   sleep 8 # until the banner is gone
   adb shell cmd statusbar expand-notifications; sleep 3
   shade "shade-night-$mode-1"
+  tap_on "Collapse"; shade "shade-night-$mode-folded"; tap_on "Expand"
+  wide_enough "Dining, selected"
   tap_on "Next page"; shade "shade-night-$mode-2"
   tap_on "Pets"; shade "shade-night-$mode-3"
   sleep 1

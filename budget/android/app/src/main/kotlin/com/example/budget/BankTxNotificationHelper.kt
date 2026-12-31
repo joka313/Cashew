@@ -164,9 +164,7 @@ object BankTxNotificationHelper {
         when (styleFor(context, tx)) {
             CashewNativeStore.STYLE_BUTTONS -> addQuickButtons(context, builder, tx, categories, message)
             CashewNativeStore.STYLE_REPLY -> addReply(context, builder, tx, categories, message)
-            else -> builder
-                .setCustomBigContentView(buildGrid(context, tx, categories, page, message))
-                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            else -> useGrid(context, builder, tx, page, headline(tx), message ?: tx.title, message)
         }
         notifySafely(context, notificationIdFor(context, tx.id), builder)
     }
@@ -217,6 +215,26 @@ object BankTxNotificationHelper {
                     .build()
             )
             .addAction(0, "Don't count", ignoreIntent(context, tx.id))
+    }
+
+    private fun useGrid(
+        context: Context,
+        builder: NotificationCompat.Builder,
+        tx: BankTxRecord,
+        page: Int,
+        title: String,
+        text: String,
+        message: String?
+    ) {
+        val collapsed = RemoteViews(context.packageName, R.layout.notification_bank_tx_collapsed)
+        collapsed.setTextViewText(R.id.notif_headline, title)
+        collapsed.setTextViewText(R.id.notif_text, text)
+        collapsed.setImageViewBitmap(R.id.notif_category_icon, CategoryBadge.draw(context, tx.categoryName, 38))
+        builder
+            .setLargeIcon(null as Bitmap?)
+            .setCustomContentView(collapsed)
+            .setCustomBigContentView(buildGrid(context, tx, orderedCategories(context, tx), page, message))
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
     }
 
     /**
@@ -343,9 +361,7 @@ object BankTxNotificationHelper {
             .setTimeoutAfter(OUTCOME_STAYS_MS)
         if (styleFor(context, tx) == CashewNativeStore.STYLE_GRID) {
             // The icons stay where they are, so a wrong tap is corrected with another tap
-            builder
-                .setCustomBigContentView(buildGrid(context, tx, orderedCategories(context, tx), 0, message))
-                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            useGrid(context, builder, tx, 0, title, "$message, ${tx.title}", message)
         } else {
             builder
                 .addAction(0, actionLabel, actionIntent)
