@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Runs "Cashew Thử" on an emulator: measures memory and checks that bank notifications are
-# still read after the Cashew screen has been removed from memory.
+# still read after the Cashew screen has been removed from memory ("background"), or uses the
+# notification and the home screen icon and photographs them ("looks").
 set -uo pipefail
 P=com.budget.tracker_app.test
 APK=$1
+PART=$2
 fail=0
 
 on_device() { # runs a script on the device, so quotes and Vietnamese text survive
@@ -34,6 +36,7 @@ on_device "content call --uri content://$P.bank --method syncConfig --arg '{\"so
 sleep 5
 adb shell dumpsys notification | grep -A3 -i "live notification listeners" | head -5
 
+if [ "$PART" = background ]; then
 bank_says 10,000 t1
 expect_notification 10.000 "reads a bank notification without the Cashew screen ever opened"
 running $P && echo "NOTE  main process is running too"
@@ -69,7 +72,11 @@ expect_notification 34.000 "reads bank notifications after its own process was k
 
 echo "Scheduled background work:"
 adb shell dumpsys jobscheduler | grep -A25 "JOB #.*$P" | grep -E "JOB #|PERIODIC|Network type" | head -12
+fi
 
+if [ "$PART" = looks ]; then
+# The size of a phone, with sharp photos
+adb shell wm size 780x1688; adb shell wm density 320; sleep 5
 # The notification, used the way a person does: expand, turn the page, correct the category
 looks=$(python3 - <<'PY'
 import json
@@ -96,10 +103,13 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
 ' "$1")
   [ -n "$at" ] && adb shell input tap $at && sleep 2 && echo "OK    tapped $1" || { echo "FAIL  cannot see $1"; fail=1; return 1; }
 }
-adb shell cmd statusbar collapse; adb shell cmd notification cancel_all 2>/dev/null
 on_device "content call --uri content://$P.bank --method syncConfig --arg '$looks'" > /dev/null
+clear_notifications() { # four or more would be shown as one group
+  for app in $P com.android.shell; do adb shell service call notification 1 s16 $app i32 0 > /dev/null; done; sleep 1
+}
 for mode in no yes; do
   adb shell cmd uimode night $mode > /dev/null; sleep 4
+  clear_notifications
   amount=$([ $mode = no ] && echo 55 || echo 56)
   bank_says $amount,000 "ui$amount"
   expect_notification $amount.000 "announced (night: $mode)"
@@ -113,7 +123,7 @@ for mode in no yes; do
   grep -q "−$amount.000₫ in Pets" /tmp/notif.txt && echo "OK    category corrected in the notification" || { echo "FAIL  category was not corrected"; grep "android.title" /tmp/notif.txt | head; fail=1; }
   adb shell cmd statusbar collapse; sleep 12
 done
-bank_says 57,000 ui57; expect_notification 57.000 "announced"; sleep 8
+clear_notifications; bank_says 57,000 ui57; expect_notification 57.000 "announced"; sleep 8
 adb shell cmd statusbar expand-notifications; sleep 3
 tap_on "Next page" && tap_on "Edit name"; sleep 3; shade edit-window-dark
 adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_HOME
@@ -131,6 +141,7 @@ expect_icon() { [ "$(icons)" = "$1" ] && echo "OK    home screen icon is $1" || 
 expect_icon MainActivity
 adb shell cmd uimode night no > /dev/null; sleep 3; photo icon-light
 adb shell cmd uimode night yes > /dev/null; sleep 5; photo icon-dark-mode
+adb install -r "$APK" > /dev/null; sleep 5; photo icon-updated-in-dark-mode
 adb shell pm enable $P/com.budget.tracker_app.DarkIconActivity > /dev/null
 adb shell pm disable $P/com.budget.tracker_app.MainActivity > /dev/null
 adb shell cmd uimode night no > /dev/null; sleep 5
@@ -139,5 +150,7 @@ photo icon-always-dark
 adb shell am start -W -n $P/com.budget.tracker_app.DarkIconActivity | grep -E "Status"
 sleep 5
 running $P && echo "OK    Cashew opens from the dark icon" || { echo "FAIL  Cashew does not open from the dark icon"; fail=1; }
+fi
+
 adb logcat -d -b crash | tail -30
 exit $fail

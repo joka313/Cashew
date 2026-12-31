@@ -90,6 +90,10 @@ jobs:
   # The same app on an emulator: memory use, and reading notifications in the background
   device-check:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [background, looks]
     env:
       CASHEW_TEST_BUILD: '1'
     steps:
@@ -124,4 +128,4 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: .github/scripts/check-on-emulator.sh budget/build/app/outputs/flutter-apk/app-release.apk
+          script: .github/scripts/check-on-emulator.sh budget/build/app/outputs/flutter-apk/app-release.apk ${{ matrix.part }}

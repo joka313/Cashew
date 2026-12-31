@@ -334,7 +334,7 @@ class BankTxFlowTest {
         val pair = CashewNativeStore.getTransferPairs(context).single()
         pending()
         tap(BankTxNotificationActionReceiver.ACTION_NOT_TRANSFER, pair.first)
-        assertEquals(setOf("-10.000₫", "+10.000₫"), shown().map { title(it) }.toSet())
+        assertEquals(setOf("−10.000₫", "+10.000₫"), shown().map { title(it).substringBefore(" in ") }.toSet())
         assertEquals(pair.toList(), CashewNativeStore.getNotTransferIds(context))
         assertEquals(pair.toList().toSet(), pending().map { it.getString("id") }.toSet())
     }
