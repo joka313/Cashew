@@ -12,5 +12,6 @@ class BankBootReceiver : BroadcastReceiver() {
         ) return
         BankInboxSyncJobService.scheduleOrCancel(context)
         SePayLiveService.startOrStop(context)
+        BankNotificationListenerService.reconnectIfNeeded(context)
     }
 }

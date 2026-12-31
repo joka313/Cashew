@@ -70,7 +70,8 @@ object BankInboxSync {
     }
 
     private fun receive(context: Context, item: BankTxRecord, announce: Boolean): Boolean {
-        val local = CashewNativeStore.getUnsentLocalTx(context).firstOrNull { isSamePayment(it, item) }
+        val local = CashewNativeStore.getUnsentLocalTx(context)
+            .firstOrNull { isSamePayment(it, item) && !CashewNativeStore.isLinkedToBankNotification(context, item.id) }
         if (local != null) {
             // Already announced under its local id
             CashewNativeStore.claimNotification(context, item.id)
@@ -85,7 +86,7 @@ object BankInboxSync {
         if (CashewNativeStore.notifiesFromSePay(context) && isRecent(item) &&
             CashewNativeStore.claimNotification(context, tx.id)
         ) {
-            BankTxNotificationHelper.showNewTransaction(context, tx)
+            BankTxNotificationHelper.showNewTransaction(context, tx, via = "qua SePay")
         }
         return true
     }
@@ -93,13 +94,31 @@ object BankInboxSync {
     private fun sendLocalTransactions(context: Context) {
         for (local in CashewNativeStore.getUnsentLocalTx(context)) {
             val res = BankWorkerApiClient.ingest(context, local) ?: return
+            if (!belongsTo(context, res, local)) {
+                // The server still merges it with an equal payment; it stops doing so after 5 minutes
+                BankInboxSyncJobService.runAfterMergeWindow(context)
+                continue
+            }
             CashewNativeStore.claimNotification(context, res.tx.id)
             CashewNativeStore.replaceLocalTx(context, local, res.tx)
             BankTxNotificationActionReceiver.notifyFlutterChanged(context)
         }
     }
 
+    /** False when the server answered with a different payment that has the same amount. */
+    fun belongsTo(context: Context, response: IngestResponse, local: BankTxRecord): Boolean {
+        if (response.duplicate && !isSameBank(response.tx.gateway, local.gateway)) return false
+        return CashewNativeStore.linkBankNotification(context, response.tx.id, local.id)
+    }
+
+    /** SePay and the bank apps spell names differently: "VPBank", "VP Bank", "MBBank", "MB". */
+    private fun isSameBank(a: String, b: String): Boolean {
+        fun norm(v: String) = v.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }.removeSuffix("bank")
+        return norm(a) == norm(b)
+    }
+
     fun isSamePayment(a: BankTxRecord, b: BankTxRecord): Boolean {
+        if (!isSameBank(a.gateway, b.gateway)) return false
         if (a.transferType != b.transferType || kotlin.math.abs(a.amount - b.amount) >= 1.0) return false
         if (a.referenceCode != null && b.referenceCode != null) {
             return a.referenceCode.equals(b.referenceCode, ignoreCase = true)

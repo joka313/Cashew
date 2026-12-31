@@ -5,11 +5,36 @@ import android.content.ComponentName
 import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationManagerCompat
 import java.util.concurrent.Executors
 
 class BankNotificationListenerService : NotificationListenerService() {
     companion object {
         private val executor = Executors.newSingleThreadExecutor()
+        private const val CATCH_UP_MS = 24 * 60 * 60 * 1000L
+
+        @Volatile
+        var isConnected = false
+            private set
+
+        /** Asks Android to connect again if it, or ColorOS, dropped this service. */
+        fun reconnectIfNeeded(context: Context) {
+            if (isConnected || !CashewNativeStore.readsBankApps(context)) return
+            if (!NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)) return
+            requestRebind(ComponentName(context, BankNotificationListenerService::class.java))
+        }
+    }
+
+    /** Also reads bank notifications that arrived while Cashew was not connected. */
+    override fun onListenerConnected() {
+        isConnected = true
+        val waiting = try {
+            activeNotifications.orEmpty()
+        } catch (_: SecurityException) {
+            return
+        }
+        val oldest = System.currentTimeMillis() - CATCH_UP_MS
+        waiting.filter { it.postTime >= oldest }.sortedBy { it.postTime }.forEach { onNotificationPosted(it) }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -22,8 +47,7 @@ class BankNotificationListenerService : NotificationListenerService() {
         if (!enabledPackages.contains(pkg)) return
 
         val notification = sbn.notification ?: return
-        // The summary of a group repeats what its children already said
-        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        val isGroupSummary = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
         val extras = notification.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
@@ -38,17 +62,25 @@ class BankNotificationListenerService : NotificationListenerService() {
             !lines.isNullOrEmpty() -> lines.last().toString().trim()
             else -> subText
         }
-        if (title.isEmpty() && bestText.isEmpty()) return
+        if (!CashewNativeStore.claimBankNotification(this, "${sbn.key}|${sbn.postTime}")) return
+        if (title.isEmpty() && bestText.isEmpty()) {
+            if (isGroupSummary) return
+            CashewNativeStore.addRecentLog(this, pkg, "", "", "Thông báo không có nội dung để đọc")
+            return
+        }
 
-        val parsed = BankNotificationParser.parse(pkg, title, bestText)
+        val parsed = BankNotificationParser.parse(pkg, title, bestText, sbn.postTime)
         if (parsed == null) {
             CashewNativeStore.addRecentLog(this, pkg, title, bestText, "Bỏ qua (không khớp biến động)")
             return
         }
 
-        val dedupHash = "${parsed.packageName}|${parsed.transferType}|${parsed.amount.toLong()}|${parsed.referenceCode ?: parsed.content.take(40)}"
-        if (CashewNativeStore.isDuplicateNotificationHash(this, dedupHash)) {
-            CashewNativeStore.addRecentLog(this, pkg, title, bestText, "Trùng lặp (30s)")
+        // The full text includes the balance, so two equal payments in a row still differ. Some
+        // apps flag every notification as a group summary, so summaries are read too, but one that
+        // only repeats an earlier notification is dropped for much longer.
+        val window = if (isGroupSummary) CATCH_UP_MS else 30_000L
+        if (CashewNativeStore.isDuplicateNotificationHash(this, "$pkg|$title|$bestText", window)) {
+            CashewNativeStore.addRecentLog(this, pkg, title, bestText, "Thông báo lặp lại")
             return
         }
 
@@ -58,15 +90,21 @@ class BankNotificationListenerService : NotificationListenerService() {
 
     /** ColorOS sometimes drops the connection to save power; ask for it back. */
     override fun onListenerDisconnected() {
+        isConnected = false
         requestRebind(ComponentName(this, BankNotificationListenerService::class.java))
     }
 
     private fun record(context: Context, parsed: ParsedBankNotification, title: String, text: String) {
         val local = toLocalRecord(context, parsed)
-        val response = BankWorkerApiClient.ingest(context, local)
+        val answer = BankWorkerApiClient.ingest(context, local)
+        val response = answer?.takeIf { BankInboxSync.belongsTo(context, it, local) }
         // Offline, or the server was too slow: SePay may have reported this payment already
-        val known = if (response == null) {
-            CashewNativeStore.getAllCachedTx(context).firstOrNull { BankInboxSync.isSamePayment(it, local) }
+        val known = if (answer == null) {
+            CashewNativeStore.getAllCachedTx(context).firstOrNull {
+                !it.id.startsWith(CashewNativeStore.LOCAL_PREFIX) &&
+                    BankInboxSync.isSamePayment(it, local) &&
+                    CashewNativeStore.linkBankNotification(context, it.id, local.id)
+            }
         } else {
             null
         }
@@ -76,6 +114,7 @@ class BankNotificationListenerService : NotificationListenerService() {
             response != null && response.duplicate -> "Đã có trên máy chủ"
             response != null -> "Đã gửi máy chủ"
             known != null -> "Trùng với SePay"
+            answer != null -> "Giao dịch riêng, cùng số tiền"
             else -> "Lưu trên máy"
         }
         CashewNativeStore.addRecentLog(
@@ -91,9 +130,13 @@ class BankNotificationListenerService : NotificationListenerService() {
         CashewNativeStore.enqueuePendingUpdate(context, tx)
         BankTxNotificationActionReceiver.notifyFlutterChanged(context)
         if (CashewNativeStore.claimNotification(context, tx.id)) {
-            BankTxNotificationHelper.showNewTransaction(context, tx)
+            BankTxNotificationHelper.showNewTransaction(context, tx, via = "từ app")
         }
-        if (response == null) BankInboxSyncJobService.runWhenOnline(context)
+        if (answer == null) {
+            BankInboxSyncJobService.runWhenOnline(context)
+        } else if (response == null) {
+            BankInboxSyncJobService.runAfterMergeWindow(context)
+        }
     }
 
     private fun toLocalRecord(context: Context, parsed: ParsedBankNotification): BankTxRecord {

@@ -133,6 +133,9 @@ object CashewNativeStore {
     private const val KEY_STYLE = "notification_style"
     private const val KEY_CATEGORY_LOOKS = "category_looks"
     private const val KEY_DECISIONS = "pending_decisions"
+    private const val KEY_SEEN_BANK_NOTIFICATIONS = "seen_bank_notifications"
+    private const val KEY_BANK_LINKS = "bank_links"
+    private const val HASH_KEEP_MS = 24 * 60 * 60 * 1000L
     private const val KEY_LOCAL_ALIASES = "local_aliases"
 
     const val LOCAL_PREFIX = "local_"
@@ -356,6 +359,38 @@ object CashewNativeStore {
         return true
     }
 
+    /**
+     * Ties a server entry to the bank notification it came from. Returns false when the entry
+     * already belongs to another notification: the server merges equal amounts within five
+     * minutes, but two notifications are two payments.
+     */
+    @Synchronized
+    fun linkBankNotification(context: Context, serverId: String, localId: String): Boolean {
+        val links = readJsonObject(context, KEY_BANK_LINKS)
+        val owner = links.optString(serverId, "")
+        if (owner.isNotEmpty()) return owner == localId
+        links.put(serverId, localId)
+        val oldest = links.keys().asSequence().toList().sortedBy { links.optString(it) }.dropLast(200)
+        oldest.forEach { links.remove(it) }
+        prefs(context).edit().putString(KEY_BANK_LINKS, links.toString()).apply()
+        return true
+    }
+
+    fun isLinkedToBankNotification(context: Context, serverId: String): Boolean =
+        readJsonObject(context, KEY_BANK_LINKS).has(serverId)
+
+    /** True the first time this exact bank notification is seen, also across restarts. */
+    @Synchronized
+    fun claimBankNotification(context: Context, key: String): Boolean {
+        val seen = readJsonArray(context, KEY_SEEN_BANK_NOTIFICATIONS)
+        val keys = (0 until seen.length()).map { seen.optString(it) }
+        if (key in keys) return false
+        prefs(context).edit()
+            .putString(KEY_SEEN_BANK_NOTIFICATIONS, JSONArray((keys + key).takeLast(200)).toString())
+            .apply()
+        return true
+    }
+
     @Synchronized
     fun isDuplicateNotificationHash(context: Context, hash: String, windowMs: Long = 30_000L): Boolean {
         val now = System.currentTimeMillis()
@@ -366,9 +401,9 @@ object CashewNativeStore {
             val obj = arr.optJSONObject(i) ?: continue
             val ts = obj.optLong("ts", 0L)
             val h = obj.optString("h", "")
-            if (now - ts <= windowMs) {
+            if (now - ts <= HASH_KEEP_MS) {
                 kept.put(obj)
-                if (h == hash) found = true
+                if (h == hash && now - ts <= windowMs) found = true
             }
         }
         if (!found) {
@@ -440,6 +475,7 @@ object CashewNativeStore {
      */
     @Synchronized
     fun replaceLocalTx(context: Context, local: BankTxRecord, server: BankTxRecord): BankTxRecord {
+        linkBankNotification(context, server.id, local.id)
         val decisions = readJsonObject(context, KEY_DECISIONS)
         decisions.optJSONObject(local.id)?.let {
             decisions.put(server.id, it)
@@ -592,7 +628,9 @@ object CashewNativeStore {
         timeZone = TimeZone.getTimeZone("UTC")
     }.format(Date())
 
-    fun nowVietnamDateTime(): String = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
+    fun nowVietnamDateTime(): String = vietnamDateTime(System.currentTimeMillis())
+
+    fun vietnamDateTime(millis: Long): String = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
-    }.format(Date())
+    }.format(Date(millis))
 }

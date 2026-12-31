@@ -66,7 +66,7 @@ class BankTxNotificationActionReceiver : BroadcastReceiver() {
             }
 
             ACTION_RESTORE -> decide(context, txId, ignored = false) {
-                BankTxNotificationHelper.showChooser(context, it, message = "Đã khôi phục. Chọn danh mục:")
+                BankTxNotificationHelper.showChooser(context, it, message = "Đã tính vào thu chi. Chọn danh mục:")
             }
         }
     }

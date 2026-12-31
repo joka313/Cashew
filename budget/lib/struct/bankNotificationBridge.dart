@@ -72,6 +72,17 @@ class BankNotificationBridge {
     }
   }
 
+  /// Permission alone is not enough: Android must also have connected Cashew.
+  Future<bool> isBankListenerConnected() async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>("isBankListenerConnected") ==
+          true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> openNotificationAccessSettings() async {
     if (!isSupported) return;
     try {

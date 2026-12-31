@@ -49,6 +49,7 @@ class AccountsPageState extends State<AccountsPage> {
   bool loadingSnapshots = false;
   bool notifAccessGranted = false;
   bool postNotifGranted = false;
+  bool bankListenerConnected = false;
   bool telegramAlertsEnabled = false;
   bool telegramSettingLoaded = false;
   bool telegramSettingBusy = false;
@@ -88,6 +89,8 @@ class AccountsPageState extends State<AccountsPage> {
     if (!BankNotificationBridge.isSupported) return;
     final bool access =
         await BankNotificationBridge.instance.isNotificationAccessGranted();
+    final bool connected =
+        await BankNotificationBridge.instance.isBankListenerConnected();
     final bool post =
         await BankNotificationBridge.instance.isPostNotificationGranted();
     final List<Map<String, String>> logs =
@@ -96,6 +99,7 @@ class AccountsPageState extends State<AccountsPage> {
     setState(() {
       notifAccessGranted = access;
       postNotifGranted = post;
+      bankListenerConnected = connected;
       notifLogs = logs;
     });
   }
@@ -539,6 +543,17 @@ class AccountsPageState extends State<AccountsPage> {
             onTap: BankNotificationBridge.instance.openBatterySettings,
           ),
           const SizedBox(height: 14),
+          if (readsBankApps && notifAccessGranted && !bankListenerConnected)
+            const Padding(
+              padding: EdgeInsetsDirectional.only(bottom: 14),
+              child: TextFont(
+                text:
+                    "Máy đang ngắt kết nối đọc thông báo. Tắt rồi bật lại quyền đọc thông báo cho Cashew, sau đó bấm làm mới.",
+                fontSize: 12.5,
+                maxLines: 4,
+                textColor: Colors.orange,
+              ),
+            ),
           BankNotificationChoiceList(
             title: "Nhận giao dịch mới từ",
             options: kBankTxSourceOptions,

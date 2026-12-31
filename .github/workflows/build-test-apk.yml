@@ -36,6 +36,19 @@ jobs:
           flutter-version: 3.19.6
           cache: true
 
+      # One debug key for every test build, so a new test APK installs over the last one
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: cashew-test-debug-keystore
+
+      - name: Create the test signing key if there is none yet
+        run: |
+          mkdir -p ~/.android
+          [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore \
+            -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
       - run: flutter pub get
 
       - run: flutter test test/foldable_layout_test.dart test/bank_notification_and_widgets_test.dart test/bank_notification_options_test.dart

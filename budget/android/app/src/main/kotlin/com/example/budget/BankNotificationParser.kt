@@ -101,7 +101,7 @@ object BankNotificationParser {
     private val REF_PATTERN = Pattern.compile("""\b(FT\d{8,}|MBVCB\.[A-Z0-9.]+)\b""", Pattern.CASE_INSENSITIVE)
     private const val FLAGS = Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE
     private const val AMOUNT = """(\d{1,3}(?:[.,]\d{3})+|\d+)"""
-    private const val CURRENCY = """\s*(?:VND|VNĐ|₫|đ|d)(?![\p{L}])"""
+    private const val CURRENCY = """\s*(?:VND|VNĐ|₫|đồng|dong|đ|d)(?![\p{L}])"""
 
     private val BALANCE_SEGMENT_PATTERN = Pattern.compile(
         """(?:\|\s*)?(?<!\p{L})(?:SD|So\s*du|Số\s*dư|Balance)""" +
@@ -128,6 +128,10 @@ object BankNotificationParser {
         """(?<!\p{L})(?:ND|Noi\s*dung|Nội\s*dung|Ref|Loi\s*nhan|Lời\s*nhắn)\s*[:\-]\s*([^|\n]+)""",
         FLAGS
     )
+    private val ACCOUNT_OR_BALANCE_LINE = Regex(
+        """^(tài khoản|tai khoan|TK|số dư|so du|SD)\s*:""",
+        setOf(RegexOption.IGNORE_CASE)
+    )
     private val TRANSACTION_MARKER = Regex(
         """(\bvnd\b|\dvnd\b|₫|\dd\b|\bgd\s*:|\bps\s*:|tai khoan|bien dong|so du|thanh toan|chuyen tien|chuyen khoan)"""
     )
@@ -145,7 +149,8 @@ object BankNotificationParser {
     fun parse(
         packageName: String,
         notifTitle: String,
-        notifText: String
+        notifText: String,
+        postedAt: Long = System.currentTimeMillis()
     ): ParsedBankNotification? {
         val rawCombined = listOf(notifTitle, notifText)
             .map { Normalizer.normalize(it, Normalizer.Form.NFC).trim() }
@@ -189,7 +194,11 @@ object BankNotificationParser {
         val extractedContent = if (contentMatcher.find()) {
             contentMatcher.group(1)?.trim().orEmpty().ifEmpty { rawCombined }.take(360)
         } else {
-            notifText.trim().ifEmpty { rawCombined }.take(360)
+            // Without a message label, keep the account number and balance out of the note
+            notifText.lines().map { it.trim() }
+                .filter { it.isNotEmpty() && !ACCOUNT_OR_BALANCE_LINE.containsMatchIn(it) }
+                .joinToString(" ")
+                .take(360)
         }
 
         val gateway = gatewayForPackage(packageName)
@@ -204,7 +213,7 @@ object BankNotificationParser {
             content = extractedContent,
             title = cleanedTitle,
             referenceCode = referenceCode,
-            transactionDate = CashewNativeStore.nowVietnamDateTime(),
+            transactionDate = CashewNativeStore.vietnamDateTime(postedAt),
             autoIgnored = autoIgnored
         )
     }

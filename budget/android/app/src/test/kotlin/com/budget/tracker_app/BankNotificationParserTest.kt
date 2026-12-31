@@ -37,6 +37,17 @@ class BankNotificationParserTest {
         check(vp, "VPBank", "Số tiền GD: -45.000 VND\nSố dư khả dụng: 700.000 VND\nNội dung: BANH MI", "out", 45000.0)
     }
 
+    /** Layout seen on a real phone: the amount is the title. */
+    @Test
+    fun readsVpBankNeoLayout() {
+        val body = "Tài khoản: 01****99\nSố dư: 12,345,678 ₫"
+        val bare = check(vp, "- 10,000 ₫", body, "out", 10000.0)
+        assertEquals("", bare.content)
+        assertEquals("Chuyển khoản VPBank", bare.title)
+        val full = check(vp, "+ 10,000 ₫", "$body\nNội dung: NGUYEN VAN A chuyen tien", "in", 10000.0)
+        assertEquals("NGUYEN VAN A chuyen tien", full.content)
+    }
+
     @Test
     fun balanceIsNeverTheAmount() {
         check(mb, "MB", "Số dư hiện tại: +9,999,999 VND | GD: -30,000VND | ND: gui xe", "out", 30000.0)

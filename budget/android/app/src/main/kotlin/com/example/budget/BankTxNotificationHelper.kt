@@ -72,12 +72,33 @@ object BankTxNotificationHelper {
         40000 + (CashewNativeStore.notificationKey(context, txId).hashCode() and 0x0FFF)
 
     /** Announces a payment that was just added. */
-    fun showNewTransaction(context: Context, tx: BankTxRecord) {
+    fun showNewTransaction(context: Context, tx: BankTxRecord, via: String? = null) {
         if (tx.status == "ignored") {
-            showIgnored(context, tx, automatic = true)
+            showNewIgnored(context, tx, via)
         } else {
-            showChooser(context, tx, isNew = true)
+            showChooser(context, tx, isNew = true, via = via)
         }
+    }
+
+    /**
+     * A payment the server left out by itself. It is announced like any other and stays until
+     * dismissed; otherwise it looks as if Cashew never saw it.
+     */
+    private fun showNewIgnored(context: Context, tx: BankTxRecord, via: String?) {
+        ensureChannels(context)
+        val restore = actionIntent(context, BankTxNotificationActionReceiver.ACTION_RESTORE, tx.id)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID_HIGH)
+            .setSmallIcon(R.drawable.notification_icon_android2)
+            .setLargeIcon(CategoryBadge.draw(context, tx.categoryName, 48))
+            .setContentTitle("Giao dịch mới: ${amountOf(tx)}")
+            .setContentText("Chuyển nội bộ, không tính vào thu chi")
+            .setSubText(bankAndTime(tx, via))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .addAction(0, "Vẫn tính", broadcast(context, "${tx.id}:restore", restore))
+            .addAction(0, "Sửa", quickEditIntent(context, tx.id))
+            .setContentIntent(quickEditIntent(context, tx.id))
+            .setAutoCancel(false)
+        notifySafely(context, notificationIdFor(context, tx.id), builder)
     }
 
     /** Shows the transaction with the ways to change its category, in the style the user picked. */
@@ -86,7 +107,8 @@ object BankTxNotificationHelper {
         tx: BankTxRecord,
         page: Int = 0,
         message: String? = null,
-        isNew: Boolean = false
+        isNew: Boolean = false,
+        via: String? = null
     ) {
         ensureChannels(context)
         val categories = orderedCategories(context, tx)
@@ -97,7 +119,7 @@ object BankTxNotificationHelper {
             .setLargeIcon(CategoryBadge.draw(context, tx.categoryName, 48))
             .setContentTitle(heading)
             .setContentText(message ?: "${tx.categoryName}, ${tx.title}")
-            .setSubText(bankAndTime(tx))
+            .setSubText(bankAndTime(tx, via))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(editIntent)
@@ -232,12 +254,12 @@ object BankTxNotificationHelper {
         )
     }
 
-    fun showIgnored(context: Context, tx: BankTxRecord, automatic: Boolean = false) {
+    fun showIgnored(context: Context, tx: BankTxRecord) {
         val restore = actionIntent(context, BankTxNotificationActionReceiver.ACTION_RESTORE, tx.id)
         showOutcome(
             context, tx,
             title = "Đã bỏ qua ${amountOf(tx)}",
-            text = if (automatic) "Chuyển khoản nội bộ, không tính vào chi tiêu" else "Không tính vào chi tiêu: ${tx.title}",
+            text = "Không tính vào thu chi: ${tx.title}",
             actionLabel = "Khôi phục",
             actionIntent = broadcast(context, "${tx.id}:restore", restore)
         )
@@ -310,9 +332,9 @@ object BankTxNotificationHelper {
     private fun details(tx: BankTxRecord, message: String?): String =
         listOfNotNull(message, "Danh mục: ${tx.categoryName}", tx.title).joinToString("\n")
 
-    private fun bankAndTime(tx: BankTxRecord): String {
+    private fun bankAndTime(tx: BankTxRecord, via: String?): String {
         val time = Regex("""\d{2}:\d{2}""").find(tx.transactionDate)?.value
-        return if (time != null) "${tx.gateway} $time" else tx.gateway
+        return listOfNotNull(tx.gateway, time, via).joinToString(" ")
     }
 
     private fun actionIntent(context: Context, action: String, txId: String): Intent =

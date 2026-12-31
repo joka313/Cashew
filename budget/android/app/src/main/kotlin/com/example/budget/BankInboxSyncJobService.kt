@@ -12,6 +12,8 @@ class BankInboxSyncJobService : JobService() {
     companion object {
         private const val PERIODIC_JOB_ID = 7313
         private const val RETRY_JOB_ID = 7315
+        private const val MERGE_WINDOW_JOB_ID = 7316
+        private const val MERGE_WINDOW_MS = 6 * 60 * 1000L
         private const val PERIOD_MS = 15 * 60 * 1000L
 
         fun scheduleOrCancel(context: Context) {
@@ -29,6 +31,12 @@ class BankInboxSyncJobService : JobService() {
         fun runWhenOnline(context: Context) {
             if (!CashewNativeStore.isCloudConfigured(context)) return
             scheduler(context)?.schedule(builder(context, RETRY_JOB_ID).setPersisted(true).build())
+        }
+
+        fun runAfterMergeWindow(context: Context) {
+            scheduler(context)?.schedule(
+                builder(context, MERGE_WINDOW_JOB_ID).setMinimumLatency(MERGE_WINDOW_MS).setPersisted(true).build()
+            )
         }
 
         private fun scheduler(context: Context) =

@@ -9,6 +9,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Process
+import android.service.notification.StatusBarNotification
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -45,6 +47,7 @@ class BankTxFlowTest {
     private val inbox = CopyOnWriteArrayList<JSONObject>()
     private val classified = CopyOnWriteArrayList<JSONObject>()
     @Volatile private var online = true
+    @Volatile private var mergesEqualAmounts = true
     @Volatile private var clock = 1
 
     @Before
@@ -78,9 +81,15 @@ class BankTxFlowTest {
             }
             path.endsWith("/ingest") -> {
                 val b = JSONObject(body)
-                val item = item("srv${inbox.size}", b.getDouble("amount"), b.getString("transactionDate"))
-                inbox.add(item)
-                JSONObject().put("ok", true).put("duplicate", false).put("item", item)
+                // Like the Worker: an equal amount in the same direction counts as the same payment
+                val equal = inbox.lastOrNull {
+                    mergesEqualAmounts && it.getDouble("amount") == b.getDouble("amount") &&
+                        it.getString("transfer_type") == b.getString("transferType")
+                }
+                val item = equal ?: item("srv${inbox.size}", b.getDouble("amount"), b.getString("transactionDate"))
+                    .put("transfer_type", b.getString("transferType")).put("gateway", b.getString("gateway"))
+                    .also { inbox.add(it) }
+                JSONObject().put("ok", true).put("duplicate", equal != null).put("item", item)
             }
             else -> {
                 val since = url.queryParameter("since").orEmpty()
@@ -167,6 +176,108 @@ class BankTxFlowTest {
         assertEquals(1, shown().size)
         assertEquals("Giao dịch mới: -55.000₫", title(shown()[0]))
         assertTrue(shown()[0].extras.getCharSequence(Notification.EXTRA_TEXT).toString().startsWith("Dining"))
+    }
+
+    @Test
+    fun automaticallyIgnoredPaymentIsAnnouncedAndStays() {
+        startWatching()
+        inbox.add(item("a1", 10000.0).put("transfer_type", "in").put("status", "ignored"))
+        BankInboxSync.run(context)
+        val n = shown().single()
+        assertEquals("Giao dịch mới: +10.000₫", title(n))
+        assertEquals(0L, n.timeoutAfter)
+        assertEquals("Vẫn tính", n.actions[0].title.toString())
+        tap(BankTxNotificationActionReceiver.ACTION_RESTORE, "a1")
+        assertEquals("active", CashewNativeStore.getCachedTx(context, "a1")!!.status)
+    }
+
+    private var posted = 0
+
+    private fun bankSays(pkg: String, title: String, text: String, flags: Int = 0) {
+        val notification = Notification().apply {
+            this.flags = flags
+            extras.putCharSequence(Notification.EXTRA_TITLE, title)
+            extras.putCharSequence(Notification.EXTRA_TEXT, text)
+        }
+        posted++
+        @Suppress("DEPRECATION")
+        val sbn = StatusBarNotification(
+            pkg, pkg, posted, null, 1000, 0, 0, notification,
+            Process.myUserHandle(), System.currentTimeMillis()
+        )
+        listener.onNotificationPosted(sbn)
+    }
+
+    private val listener by lazy {
+        org.robolectric.Robolectric.buildService(BankNotificationListenerService::class.java).get()
+    }
+    private val mb = "com.mbmobile"
+    private val vp = "com.vnpay.vpbankonline"
+    private fun mbText(amount: String, balance: String) = "TK 03xxx999|GD: ${amount}VND 31/12/26 15:34|SD: ${balance}VND|ND: chuyen tien"
+
+    @Test
+    fun equalPaymentsWithinFiveMinutesAreBothAnnounced() {
+        configure(source = CashewNativeStore.SOURCE_BANK_APPS)
+        startWatching()
+        bankSays(mb, "Thông báo biến động số dư", mbText("-5,000", "100,000"))
+        waitFor("first") { shown().size == 1 }
+        bankSays(mb, "Thông báo biến động số dư", mbText("-5,000", "95,000"))
+        waitFor("second") { shown().size == 2 }
+        assertEquals(1, CashewNativeStore.getUnsentLocalTx(context).size)
+
+        // A refresh must not fold the second payment into the first
+        assertTrue(BankInboxSync.run(context))
+        assertEquals(1, CashewNativeStore.getUnsentLocalTx(context).size)
+
+        // Once the server stops merging, the second one is stored there too
+        mergesEqualAmounts = false
+        assertTrue(BankInboxSync.run(context))
+        assertEquals(0, CashewNativeStore.getUnsentLocalTx(context).size)
+        assertEquals(2, inbox.count { it.getDouble("amount") == 5000.0 })
+        assertEquals(2, shown().size)
+    }
+
+    @Test
+    fun transferBetweenOwnBanksAnnouncesBothSides() {
+        configure(source = CashewNativeStore.SOURCE_BANK_APPS)
+        startWatching()
+        bankSays(vp, "- 10,000 ₫", "Tài khoản: 01****99\nSố dư: 90,000 ₫")
+        bankSays(mb, "Thông báo biến động số dư", mbText("+10,000", "110,000"))
+        waitFor("both sides") { shown().size == 2 }
+        assertEquals(
+            setOf("Giao dịch mới: -10.000₫", "Giao dịch mới: +10.000₫"),
+            shown().map { title(it) }.toSet()
+        )
+    }
+
+    @Test
+    fun paymentReportedByBankAndSePayIsAnnouncedOnce() {
+        startWatching()
+        inbox.add(item("a1", 5000.0))
+        BankInboxSync.run(context)
+        bankSays(mb, "Thông báo biến động số dư", mbText("-5,000", "100,000"))
+        waitFor("bank notification logged") { CashewNativeStore.getRecentLogsJson(context).contains("Đã có trên máy chủ") }
+        Thread.sleep(200)
+        assertEquals(1, shown().size)
+        assertEquals(0, CashewNativeStore.getUnsentLocalTx(context).size)
+    }
+
+    @Test
+    fun groupSummaryIsReadButNotCountedTwice() {
+        startWatching()
+        val text = mbText("-5,000", "100,000")
+        bankSays(mb, "MB", text, Notification.FLAG_GROUP_SUMMARY)
+        waitFor("summary only") { shown().size == 1 }
+        bankSays(mb, "MB", text, Notification.FLAG_GROUP_SUMMARY)
+        waitFor("repeat logged") { CashewNativeStore.getRecentLogsJson(context).contains("Thông báo lặp lại") }
+        assertEquals(1, shown().size)
+    }
+
+    @Test
+    fun bankNotificationIsHandledOnceAcrossReconnects() {
+        assertTrue(CashewNativeStore.claimBankNotification(context, "key|1"))
+        assertFalse(CashewNativeStore.claimBankNotification(context, "key|1"))
+        assertTrue(CashewNativeStore.claimBankNotification(context, "key|2"))
     }
 
     @Test

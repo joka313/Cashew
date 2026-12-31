@@ -102,6 +102,7 @@ class MainActivity : FlutterFragmentActivity() {
                     )
                     BankInboxSyncJobService.scheduleOrCancel(applicationContext)
                     SePayLiveService.startOrStop(applicationContext)
+                    BankNotificationListenerService.reconnectIfNeeded(applicationContext)
                     result.success(true)
                 }
 
@@ -109,6 +110,11 @@ class MainActivity : FlutterFragmentActivity() {
                     BankInboxSync.runAsync(applicationContext) { ok ->
                         runOnUiThread { result.success(ok) }
                     }
+                }
+
+                "isBankListenerConnected" -> {
+                    BankNotificationListenerService.reconnectIfNeeded(applicationContext)
+                    result.success(BankNotificationListenerService.isConnected)
                 }
 
                 "openBatterySettings" -> {
