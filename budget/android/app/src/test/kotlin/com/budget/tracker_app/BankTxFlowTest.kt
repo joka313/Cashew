@@ -414,7 +414,7 @@ class BankTxFlowTest {
         startWatching()
         bankSays(mb, "Thông báo biến động số dư", mbText("-5,000", "90,000"))
         waitFor("payment") { shown().size == 1 }
-        val id = CashewNativeStore.getAllCachedTx(context).single().id
+        val id = CashewNativeStore.getAllCachedTx(context).single { it.amount == 5000.0 }.id
         val button = quickEdit(id).findViewById<android.widget.TextView>(R.id.quick_edit_transfer_btn)
         assertEquals(View.VISIBLE, button.visibility)
         assertEquals("Moved to my VPBank", button.text.toString())

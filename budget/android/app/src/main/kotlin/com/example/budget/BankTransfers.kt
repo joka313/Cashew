@@ -154,6 +154,7 @@ object BankTransfers {
                 // Nobody reported this side, so without the transfer it does not exist
                 CashewNativeStore.setAssumed(context, sideId, false)
                 BankTxDecisions.apply(context, sideId, ignored = true)
+                BankTxNotificationHelper.cancel(context, sideId)
                 continue
             }
             // Also counts the side that was left out automatically

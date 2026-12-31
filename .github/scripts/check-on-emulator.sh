@@ -167,18 +167,30 @@ post() { on_device "su 2000 cmd notification post $4 -t '$1' '$2' \$'$3'" > /dev
 said() { adb shell dumpsys notification --noredact | grep -q "$1₫ " && echo "READ   $2" || echo "HIDDEN $2"; }
 code='MBCT NGUYEN VAN A chuyen tien ABCD1234/123456'
 vp='Tài khoản: 01****99\nSố dư: 1,000,000 ₫\n'
+logs() { on_device "content call --uri content://$P.bank --method getRecentNotificationLogs" | sed 's/},{/},\n{/g'; }
+echo "Notification assistant: $(adb shell settings get secure enabled_notification_assistant)"
 for style in "" "-S bigtext"; do
   n=$([ -z "$style" ] && echo 1 || echo 2)
   post "- ${n}0,000 ₫" "a$n" "${vp}NGUYEN VAN A chuyen tien" "$style"; said "−${n}0.000" "VPBank out, plain message ($style)"
   post "+ ${n}1,000 ₫" "b$n" "${vp}$code" "$style"; said "+${n}1.000" "VPBank in, message with a code ($style)"
   post "Thông báo biến động số dư" "c$n" "TK 01xxx999|GD: -${n}2,000VND 01/01/26 10:00 |SD: 1,000,000VND|ND: $code" "$style"
   said "−${n}2.000" "MBBank out, message with a code ($style)"
-  post "+ ${n}3,000 ₫" "d$n" "${vp}NGUYEN VAN A chuyen tien" "$style"; said "+${n}3.000" "VPBank in, plain message ($style)"
 done
-adb shell dumpsys notification --noredact | grep -E "android.title=|android.text=" | cut -c1-160 | head -60
-# What Cashew itself saw, newest first
-on_device "content call --uri content://$P.bank --method getRecentNotificationLogs" | sed 's/},{/},\n{/g' | cut -c1-260 | tee /tmp/log.txt
-grep -q "Android đã ẩn" /tmp/log.txt && echo "OK    knows when Android hid a notification" || { echo "FAIL  did not notice the hidden notifications"; fail=1; }
+# Android hides only some of them, so the same message is tried several times. Whether readable
+# or hidden, none may be lost without a trace.
+read=0; hidden=0; lost=0
+for i in 31 32 33 34 35 36 37 38 39 40; do
+  before=$(logs | grep -c "Android đã ẩn")
+  post "+ $i,000 ₫" "x$i" "${vp}MBCT NGUYEN VAN A chuyen tien ABCD12$i/1234$i" "-S bigtext"
+  logs > /tmp/log.txt
+  if grep -q "+ $i,000 ₫" /tmp/log.txt; then read=$((read + 1))
+  elif [ "$(grep -c "Android đã ẩn" /tmp/log.txt)" -gt "$before" ]; then hidden=$((hidden + 1))
+  else lost=$((lost + 1)); fi
+done
+echo "NOTE  same kind of message ten times: read $read, hidden by Android $hidden, lost $lost"
+cut -c1-230 /tmp/log.txt
+[ $lost = 0 ] && echo "OK    every bank notification was read or noticed as hidden" || { echo "FAIL  bank notifications were lost"; fail=1; }
+adb logcat -d | grep -iE "otp|redact|sensitivecontent|ExtServices|NotificationAssistant" | tail -20 | cut -c1-200
 fi
 
 adb logcat -d -b crash | tail -30
