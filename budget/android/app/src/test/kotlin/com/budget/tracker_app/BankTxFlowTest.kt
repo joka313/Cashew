@@ -12,7 +12,10 @@ import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
 import androidx.core.app.RemoteInput
-import com.sun.net.httpserver.HttpServer
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -28,7 +31,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
@@ -38,7 +40,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class, qualifiers = "w384dp-h800dp-xhdpi")
 class BankTxFlowTest {
     private lateinit var context: Context
-    private lateinit var server: HttpServer
+    private lateinit var server: MockWebServer
     private val inbox = CopyOnWriteArrayList<JSONObject>()
     private val classified = CopyOnWriteArrayList<JSONObject>()
     @Volatile private var online = true
@@ -48,45 +50,48 @@ class BankTxFlowTest {
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
         shadowOf(context as Application).grantPermissions("android.permission.POST_NOTIFICATIONS")
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { ex ->
-            val body = ex.requestBody.readBytes().toString(Charsets.UTF_8)
-            val path = ex.requestURI.path
-            val reply: JSONObject? = when {
-                !online -> null
-                path.endsWith("/classify") -> {
-                    val id = path.split("/")[3]
-                    val sent = JSONObject(body).put("id", id)
-                    classified.add(sent)
-                    inbox.first { it.getString("id") == id }.apply {
-                        if (sent.has("categoryName")) put("category_name", sent.getString("categoryName"))
-                        if (sent.getString("action") == "ignore") put("status", "ignored")
-                        put("updated_at", stamp())
-                    }
-                    JSONObject().put("ok", true)
-                }
-                path.endsWith("/ingest") -> {
-                    val b = JSONObject(body)
-                    val item = item("srv${inbox.size}", b.getDouble("amount"), b.getString("transactionDate"))
-                    inbox.add(item)
-                    JSONObject().put("ok", true).put("duplicate", false).put("item", item)
-                }
-                else -> {
-                    val since = ex.requestURI.query?.substringAfter("since=").orEmpty()
-                    val items = inbox.filter { it.getString("updated_at") > since }
-                    JSONObject().put("items", JSONArray(items))
-                }
-            }
-            val bytes = (reply ?: JSONObject()).toString().toByteArray()
-            ex.sendResponseHeaders(if (reply == null) 503 else 200, bytes.size.toLong())
-            ex.responseBody.use { it.write(bytes) }
+        server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = answer(request)
         }
         server.start()
         configure()
     }
 
+    private fun answer(request: RecordedRequest): MockResponse {
+        val url = request.requestUrl!!
+        val path = url.encodedPath
+        val body = request.body.readUtf8()
+        val reply: JSONObject? = when {
+            !online -> null
+            path.endsWith("/classify") -> {
+                val id = path.split("/")[3]
+                val sent = JSONObject(body).put("id", id)
+                classified.add(sent)
+                inbox.first { it.getString("id") == id }.apply {
+                    if (sent.has("categoryName")) put("category_name", sent.getString("categoryName"))
+                    if (sent.getString("action") == "ignore") put("status", "ignored")
+                    put("updated_at", stamp())
+                }
+                JSONObject().put("ok", true)
+            }
+            path.endsWith("/ingest") -> {
+                val b = JSONObject(body)
+                val item = item("srv${inbox.size}", b.getDouble("amount"), b.getString("transactionDate"))
+                inbox.add(item)
+                JSONObject().put("ok", true).put("duplicate", false).put("item", item)
+            }
+            else -> {
+                val since = url.queryParameter("since").orEmpty()
+                val items = inbox.filter { it.getString("updated_at") > since }
+                JSONObject().put("items", JSONArray(items))
+            }
+        }
+        return if (reply == null) MockResponse().setResponseCode(503) else MockResponse().setBody(reply.toString())
+    }
+
     @After
-    fun tearDown() = server.stop(0)
+    fun tearDown() = server.shutdown()
 
     private fun stamp() = CashewNativeStore.nowIsoUtc().dropLast(1) + "%04dZ".format(clock++)
 
@@ -94,7 +99,7 @@ class BankTxFlowTest {
         source: String = CashewNativeStore.SOURCE_BOTH,
         style: String = CashewNativeStore.STYLE_GRID
     ) = CashewNativeStore.syncConfig(
-        context, "http://127.0.0.1:${server.address.port}", "test", true,
+        context, server.url("/").toString(), "test", true,
         CashewNativeStore.DEFAULT_PACKAGES,
         listOf("Dining", "Shopping", "Transit", "Bills & Fees", "Entertainment", "Health", "Gifts", "Travel"),
         listOf("Income"), source, style,
