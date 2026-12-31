@@ -22,7 +22,7 @@ class NetWorthWidgetProvider : HomeWidgetProvider() {
                         R.id.net_worth_title,
                         widgetData.getString("netWorthTitle", null) ?: "Net Worth"
                     )
-                    val amount = widgetData.getString("netWorthAmount", null) ?: "0.00"
+                    val amount = widgetData.getString("netWorthAmount", null) ?: "0"
                     setTextViewText(
                         R.id.net_worth_amount,
                         if (hideAmounts) "••••••" else amount

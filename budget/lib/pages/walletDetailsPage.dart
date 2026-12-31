@@ -643,6 +643,7 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
           },
           label:
               widget.wallet != null ? "account-total".tr() : "net-total".tr(),
+          amountDecimals: widget.wallet == null ? 0 : null,
           getTextColor: appStateSettings["netTotalsColorful"] != true
               ? null
               : (double amount) {

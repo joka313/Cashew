@@ -35,12 +35,16 @@
 		<TextView
             android:id="@+id/net_worth_amount"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="38dp"
             android:text=""
             android:gravity="center_vertical|center_horizontal"
             android:layout_centerInParent="true"
             android:padding="2dp"
-            android:textSize="21sp"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="12sp"
+            android:autoSizeMaxTextSize="26sp"
+            android:maxLines="1"
+            android:textSize="26sp"
             android:textStyle="bold"
             android:textColor="#000000"
         />

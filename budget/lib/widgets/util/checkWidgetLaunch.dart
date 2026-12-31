@@ -542,6 +542,7 @@ class RenderHomePageWidgetsState extends State<RenderHomePageWidgets> {
               final String netWorthAmount = convertToMoney(
                 Provider.of<AllWallets>(context, listen: false),
                 totalSpent,
+                decimals: 0,
               );
               await HomeWidget.saveWidgetData<String>(
                 'netWorthAmount',

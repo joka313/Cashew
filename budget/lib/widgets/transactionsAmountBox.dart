@@ -31,7 +31,8 @@ class TransactionsAmountBox extends StatelessWidget {
     this.iconColor,
     this.iconInBadge = false,
     this.periodLabel,
-    this.isHorizontal = false,
+    this.largeAmount = false,
+    this.amountDecimals,
     super.key,
   });
   final Widget? openPage;
@@ -49,7 +50,10 @@ class TransactionsAmountBox extends StatelessWidget {
   final Color? iconColor;
   final bool iconInBadge;
   final String? periodLabel;
-  final bool isHorizontal;
+  /// Gives the amount a line of its own, in large type.
+  final bool largeAmount;
+  /// Decimals to show; by default those of the selected account.
+  final int? amountDecimals;
 
   Widget _buildIcon(BuildContext context) {
     if (customIcon != null) return customIcon!;
@@ -85,7 +89,7 @@ class TransactionsAmountBox extends StatelessWidget {
         : Colors.black.withOpacity(0.05);
     final Color metaColor = getColor(context, "black").withOpacity(0.48);
     final bool useModernLayout =
-        icon != null || customIcon != null || periodLabel != null || isHorizontal;
+        icon != null || customIcon != null || periodLabel != null || largeAmount;
 
     return Container(
       decoration: BoxDecoration(
@@ -142,21 +146,23 @@ class TransactionsAmountBox extends StatelessWidget {
                                     Provider.of<AllWallets>(context), number,
                                     currencyKey: currencyKey,
                                     addCurrencyName: currencyKey != null,
+                                    decimals: amountDecimals,
                                     finalNumber: finalAmount),
                                 textColor: resolvedAmountColor,
                                 fontWeight: FontWeight.bold,
                                 textAlign: TextAlign.end,
                                 autoSizeText: true,
-                                fontSize: 22,
-                                maxFontSize: 22,
+                                fontSize: largeAmount ? 36 : 22,
+                                maxFontSize: largeAmount ? 36 : 22,
                                 minFontSize: 12,
                                 maxLines: 1,
                               );
                             },
                           );
 
-                          if (isHorizontal) {
+                          if (largeAmount) {
                             return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Row(
@@ -165,23 +171,19 @@ class TransactionsAmountBox extends StatelessWidget {
                                       _buildIcon(context),
                                       const SizedBox(width: 8),
                                     ],
-                                    TextFont(
-                                      text: label,
-                                      fontSize: 17.5,
-                                      fontWeight: FontWeight.bold,
-                                      maxLines: 1,
-                                    ),
-                                    const SizedBox(width: 10),
                                     Expanded(
-                                      child: Align(
-                                        alignment:
-                                            AlignmentDirectional.centerEnd,
-                                        child: amountWidget,
+                                      child: TextFont(
+                                        text: label,
+                                        fontSize: 17.5,
+                                        fontWeight: FontWeight.bold,
+                                        maxLines: 1,
                                       ),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 6),
+                                amountWidget,
+                                const SizedBox(height: 6),
                                 Row(
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
@@ -311,6 +313,7 @@ class TransactionsAmountBox extends StatelessWidget {
                                             currencyKey: currencyKey,
                                             addCurrencyName:
                                                 currencyKey != null,
+                                            decimals: amountDecimals,
                                             finalNumber: finalAmount),
                                         textColor: getTextColor != null
                                             ? getTextColor!(totalSpent)

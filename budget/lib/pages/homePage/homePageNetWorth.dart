@@ -51,21 +51,14 @@ class HomePageNetWorth extends StatelessWidget {
                           homePageStateKey.currentState?.refreshState();
                         },
                         label: "net-worth".tr(),
-                        isHorizontal: true,
+                        largeAmount: true,
+                        amountDecimals: 0,
                         icon: Icons.trending_up_rounded,
                         iconColor: getColor(context, "incomeAmount"),
                         periodLabel:
                             getLabelOfSelectedCustomPeriod("NetWorth"),
                         getTextColor: (double amount) {
-                          double? roundedWalletWithTotal =
-                              (double.tryParse(absoluteZero(amount)
-                                  .toStringAsFixed(
-                                      Provider.of<AllWallets>(context)
-                                              .indexedByPk[appStateSettings[
-                                                  "selectedWalletPk"]]
-                                              ?.decimals ??
-                                          2)));
-                          if (roundedWalletWithTotal == 0) {
+                          if (amount.round() == 0) {
                             return getColor(context, "black");
                           }
                           return amount > 0
