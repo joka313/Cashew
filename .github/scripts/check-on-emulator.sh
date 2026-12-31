@@ -18,7 +18,7 @@ running() { [ -n "$(pid_of "$1")" ]; }
 bank_says() { on_device "su 2000 cmd notification post -t '- $1 ₫' '$2' 'So du: 90,000 VND'" > /dev/null; }
 expect_notification() {
   for _ in $(seq 1 20); do
-    if [ "$(adb shell dumpsys notification --noredact | grep -c "Giao dịch mới: -$1")" -gt 0 ]; then
+    if [ "$(adb shell dumpsys notification --noredact | grep -c "−$1₫ in ")" -gt 0 ]; then
       echo "OK    $2"; return
     fi
     sleep 1
@@ -69,6 +69,54 @@ expect_notification 34.000 "reads bank notifications after its own process was k
 
 echo "Scheduled background work:"
 adb shell dumpsys jobscheduler | grep -A25 "JOB #.*$P" | grep -E "JOB #|PERIODIC|Network type" | head -12
+
+# The notification, used the way a person does: expand, turn the page, correct the category
+looks=$(python3 - <<'PY'
+import json
+c = [("Dining", "cutlery", 0xFF607D8B), ("Shopping", "shopping", 0xFFE91E63), ("Transit", "tram", 0xFFFFEB3B),
+     ("Entertainment", "popcorn", 0xFF2196F3), ("Bills & Fees", "bills", 0xFF4CAF50), ("Gifts", "gift", 0xFFF44336),
+     ("Beauty", "flower", 0xFF9C27B0), ("Work", "briefcase", 0xFF795548), ("Travel", "plane", 0xFFFF9800),
+     ("Lend & Borrow", "coin", 0xFF009688), ("Housing", "house", 0xFFFF7043), ("Wedding", "bouquet", 0xFFF06292),
+     ("Health", "healthcare-and-medical", 0xFFE53935), ("Pets", "dog", 0xFFFFB300)]
+print(json.dumps({"source": "bankapps", "enabledPackages": ["com.android.shell"], "expenseCategories": [n for n, _, _ in c],
+  "categoryLooks": [{"name": n, "icon": i + ".png", "color": v} for n, i, v in c]}))
+PY
+)
+shade() { # expanded notifications, printed for the build log
+  adb exec-out screencap -p > "/tmp/$1.png"; echo "PNG $1.png $(base64 -w0 "/tmp/$1.png")"
+}
+tap_on() { # taps what a screen reader calls "$1"
+  adb shell uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1
+  local at; at=$(adb shell cat /data/local/tmp/ui.xml | python3 -c '
+import re, sys
+for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    if f"content-desc=\"{sys.argv[1]}\"" in node or f" text=\"{sys.argv[1]}\"" in node:
+        a, b, c, d = map(int, re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node).groups())
+        if d > b: print((a + c) // 2, (b + d) // 2); break
+' "$1")
+  [ -n "$at" ] && adb shell input tap $at && sleep 2 && echo "OK    tapped $1" || { echo "FAIL  cannot see $1"; fail=1; return 1; }
+}
+adb shell cmd statusbar collapse; adb shell cmd notification cancel_all 2>/dev/null
+on_device "content call --uri content://$P.bank --method syncConfig --arg '$looks'" > /dev/null
+for mode in no yes; do
+  adb shell cmd uimode night $mode > /dev/null; sleep 4
+  amount=$([ $mode = no ] && echo 55 || echo 56)
+  bank_says $amount,000 "ui$amount"
+  expect_notification $amount.000 "announced (night: $mode)"
+  sleep 8 # until the banner is gone
+  adb shell cmd statusbar expand-notifications; sleep 3
+  shade "shade-night-$mode-1"
+  tap_on "Next page"; shade "shade-night-$mode-2"
+  tap_on "Pets"; shade "shade-night-$mode-3"
+  sleep 1
+  adb shell dumpsys notification --noredact > /tmp/notif.txt
+  grep -q "−$amount.000₫ in Pets" /tmp/notif.txt && echo "OK    category corrected in the notification" || { echo "FAIL  category was not corrected"; grep "android.title" /tmp/notif.txt | head; fail=1; }
+  adb shell cmd statusbar collapse; sleep 12
+done
+bank_says 57,000 ui57; expect_notification 57.000 "announced"; sleep 8
+adb shell cmd statusbar expand-notifications; sleep 3
+tap_on "Next page" && tap_on "Edit name"; sleep 3; shade edit-window-dark
+adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_HOME
 
 # The home screen icon in light mode, in dark mode, and with "always dark" chosen
 read -r W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed -E 's/.*: ([0-9]+)x([0-9]+)/\1 \2/')

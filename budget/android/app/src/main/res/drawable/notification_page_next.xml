@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="36dp"
+    android:viewportWidth="36"
+    android:viewportHeight="36">
+    <path
+        android:fillColor="@color/cashew_notif_well"
+        android:pathData="M18,0a18,18 0,1 1,0 36a18,18 0,1 1,0 -36z" />
+    <path
+        android:pathData="M15.5,12.5l5.5,5.5l-5.5,5.5"
+        android:strokeColor="@color/cashew_notif_title"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

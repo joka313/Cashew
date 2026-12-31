@@ -6,23 +6,42 @@
     android:background="@drawable/dialog_bg_rounded"
     android:padding="20dp">
 
-    <TextView
-        android:id="@+id/quick_edit_amount"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="-55.000₫"
-        android:textColor="@color/cashew_expense_red"
-        android:textSize="22sp"
-        android:textStyle="bold" />
+        android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/quick_edit_meta"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:text="MBBank"
-        android:textColor="@color/cashew_notif_subtitle"
-        android:textSize="12sp" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/quick_edit_amount"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/cashew_notif_title"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/quick_edit_meta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/cashew_notif_subtitle"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/quick_edit_cancel_btn"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/quick_edit_close_bg"
+            android:contentDescription="Close"
+            android:padding="10dp"
+            android:src="@drawable/quick_edit_close" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/quick_edit_content"
@@ -35,13 +54,21 @@
         android:maxLines="2"
         android:ellipsize="end" />
 
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:labelFor="@id/quick_edit_title_input"
+        android:text="Transaction name"
+        android:textColor="@color/cashew_notif_subtitle"
+        android:textSize="13sp" />
+
     <EditText
         android:id="@+id/quick_edit_title_input"
         android:layout_width="match_parent"
         android:layout_height="46dp"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="4dp"
         android:background="@drawable/dialog_input_bg"
-        android:hint="Tên giao dịch"
         android:inputType="textCapSentences"
         android:paddingLeft="14dp"
         android:paddingRight="14dp"
@@ -50,19 +77,10 @@
         android:textColorHint="@color/cashew_notif_subtitle"
         android:textSize="15sp" />
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:text="Chạm một danh mục để lưu ngay"
-        android:textColor="@color/cashew_notif_subtitle"
-        android:textSize="12sp"
-        android:textStyle="bold" />
-
     <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="232dp"
-        android:layout_marginTop="8dp"
+        android:layout_height="292dp"
+        android:layout_marginTop="16dp"
         android:fadeScrollbars="false">
 
         <LinearLayout
@@ -74,8 +92,8 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:layout_marginTop="14dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="8dp"
         android:orientation="horizontal">
 
         <TextView
@@ -83,25 +101,12 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/notification_chip_danger"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/quick_edit_button_well"
             android:gravity="center"
-            android:text="Bỏ qua"
-            android:textColor="@color/cashew_notif_chip_danger_text"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/quick_edit_cancel_btn"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/notification_chip_normal"
-            android:gravity="center"
-            android:text="Đóng"
-            android:textColor="@color/cashew_notif_chip_text"
-            android:textSize="14sp"
+            android:text="Don\'t count"
+            android:textColor="@color/cashew_notif_title"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
@@ -109,11 +114,11 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:background="@drawable/notification_chip_selected"
+            android:background="@drawable/quick_edit_button_strong"
             android:gravity="center"
-            android:text="Lưu"
-            android:textColor="@color/cashew_notif_chip_selected_text"
-            android:textSize="14sp"
+            android:text="Save"
+            android:textColor="@color/cashew_dialog_bg"
+            android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

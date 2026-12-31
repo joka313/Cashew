@@ -43,7 +43,7 @@ class BankTxNotificationActionReceiver : BroadcastReceiver() {
 
             ACTION_SELECT_CATEGORY -> {
                 val category = intent.getStringExtra(EXTRA_CATEGORY)?.trim().orEmpty()
-                if (category.isNotEmpty()) saveCategory(context, txId, category)
+                if (category.isNotEmpty()) saveCategory(context, tx, category)
             }
 
             ACTION_TYPED_CATEGORY -> {
@@ -54,12 +54,12 @@ class BankTxNotificationActionReceiver : BroadcastReceiver() {
                     CashewNativeStore.getCategories(context, tx.transferType)
                 )
                 if (category != null) {
-                    saveCategory(context, txId, category)
+                    saveCategory(context, tx, category)
                 } else {
                     BankTxNotificationHelper.showChooser(
                         context,
                         tx,
-                        message = "Không có danh mục \"${typed.trim().take(30)}\". Nhập lại hoặc chạm để xem hết."
+                        message = "No category \"${typed.trim().take(30)}\". Type again, or tap to see all."
                     )
                 }
             }
@@ -69,14 +69,14 @@ class BankTxNotificationActionReceiver : BroadcastReceiver() {
             }
 
             ACTION_RESTORE -> decide(context, txId, ignored = false) {
-                BankTxNotificationHelper.showChooser(context, it, message = "Đã tính vào thu chi. Chọn danh mục:")
+                BankTxNotificationHelper.showChooser(context, it, message = "Counted again")
             }
         }
     }
 
-    private fun saveCategory(context: Context, txId: String, category: String) =
-        decide(context, txId, ignored = false, category = category) {
-            BankTxNotificationHelper.showConfirmed(context, it)
+    private fun saveCategory(context: Context, tx: BankTxRecord, category: String) =
+        decide(context, tx.id, ignored = false, category = category) {
+            BankTxNotificationHelper.showConfirmed(context, it, changedCategory = it.categoryName != tx.categoryName)
         }
 
     private fun decide(

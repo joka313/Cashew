@@ -1,19 +1,19 @@
 package com.budget.tracker_app
 
+import android.graphics.Typeface
 import android.os.Bundle
 import android.util.TypedValue
-import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 
 class BankTxQuickEditActivity : AppCompatActivity() {
     private companion object {
-        const val COLUMNS = 2
+        const val COLUMNS = 4
     }
 
     private var selectedCategory: String = ""
@@ -42,15 +42,7 @@ class BankTxQuickEditActivity : AppCompatActivity() {
         val titleInput = findViewById<EditText>(R.id.quick_edit_title_input)
         val categoriesContainer = findViewById<LinearLayout>(R.id.quick_edit_categories_container)
 
-        val isIncome = record.transferType == "in"
-        val sign = if (isIncome) "+" else "-"
-        amountTv.text = "$sign${CashewNativeStore.formatVnd(record.amount)}"
-        amountTv.setTextColor(
-            ContextCompat.getColor(
-                this,
-                if (isIncome) R.color.cashew_income_green else R.color.cashew_expense_red
-            )
-        )
+        amountTv.text = BankTxNotificationHelper.amountOf(record)
         metaTv.text = "${record.gateway}, ${record.transactionDate}"
         contentTv.text = record.content
         titleInput.setText(record.title)
@@ -72,7 +64,7 @@ class BankTxQuickEditActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.quick_edit_ignore_btn).setOnClickListener {
             ignoreAndFinish()
         }
-        findViewById<TextView>(R.id.quick_edit_cancel_btn).setOnClickListener {
+        findViewById<View>(R.id.quick_edit_cancel_btn).setOnClickListener {
             finish()
         }
         findViewById<TextView>(R.id.quick_edit_save_btn).setOnClickListener {
@@ -89,43 +81,25 @@ class BankTxQuickEditActivity : AppCompatActivity() {
         onPick: (String) -> Unit
     ) {
         container.removeAllViews()
-        val normalText = ContextCompat.getColor(this, R.color.cashew_notif_chip_text)
-        val selectedText = ContextCompat.getColor(this, R.color.cashew_notif_chip_selected_text)
-
-        categories.chunked(COLUMNS).forEach { rowItems ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48))
-                    .apply { bottomMargin = dp(8) }
-            }
+        categories.chunked(COLUMNS).forEach { names ->
+            val row = LinearLayout(this).apply { setPadding(0, 0, 0, dp(12)) }
             for (i in 0 until COLUMNS) {
-                val cell = LinearLayout(this).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                        .apply { if (i < COLUMNS - 1) marginEnd = dp(8) }
-                }
-                rowItems.getOrNull(i)?.let { name ->
-                    val selected = name.equals(selectedCategory, ignoreCase = true)
-                    cell.setPadding(dp(10), 0, dp(10), 0)
-                    cell.setBackgroundResource(
-                        if (selected) R.drawable.notification_chip_selected
-                        else R.drawable.notification_chip_normal
-                    )
-                    cell.contentDescription = if (selected) "$name, đang chọn" else name
-                    cell.setOnClickListener { onPick(name) }
-                    cell.addView(ImageView(this).apply {
-                        setImageBitmap(CategoryBadge.draw(context, name, 28))
-                    }, dp(28), dp(28))
-                    cell.addView(TextView(this).apply {
-                        text = name
-                        textSize = 14f
-                        maxLines = 1
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                        setPadding(dp(8), 0, 0, 0)
-                        setTextColor(if (selected) selectedText else normalText)
-                    })
-                }
+                val cell = layoutInflater.inflate(R.layout.notification_bank_tx_cell, row, false)
                 row.addView(cell)
+                val name = names.getOrNull(i)
+                if (name == null) {
+                    cell.visibility = View.INVISIBLE
+                    continue
+                }
+                val selected = name.equals(selectedCategory, ignoreCase = true)
+                cell.contentDescription = if (selected) "$name, selected" else name
+                cell.setOnClickListener { onPick(name) }
+                cell.findViewById<ImageView>(R.id.cell_icon)
+                    .setImageBitmap(CategoryBadge.draw(this, name, 44, selected))
+                cell.findViewById<TextView>(R.id.cell_label).apply {
+                    text = name
+                    if (selected) setTypeface(typeface, Typeface.BOLD)
+                }
             }
             container.addView(row)
         }
@@ -139,7 +113,7 @@ class BankTxQuickEditActivity : AppCompatActivity() {
             ignored = false,
             category = categoryName,
             title = newTitle.takeIf { it != current.title }
-        )?.let { BankTxNotificationHelper.showConfirmed(this, it) }
+        )?.let { BankTxNotificationHelper.showConfirmed(this, it, changedCategory = it.categoryName != current.categoryName) }
         finish()
     }
 

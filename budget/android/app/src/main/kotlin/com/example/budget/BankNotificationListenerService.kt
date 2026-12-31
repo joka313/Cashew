@@ -130,7 +130,7 @@ class BankNotificationListenerService : NotificationListenerService() {
         CashewNativeStore.enqueuePendingUpdate(context, tx)
         BankTxNotificationActionReceiver.notifyFlutterChanged(context)
         if (CashewNativeStore.claimNotification(context, tx.id)) {
-            BankTransfers.announce(context, tx, via = "từ app")
+            BankTransfers.announce(context, tx, via = "from app")
         }
         if (answer == null) {
             BankInboxSyncJobService.runWhenOnline(context)

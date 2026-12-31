@@ -619,13 +619,13 @@ object CashewNativeStore {
         return JSONArray(items.take(limit)).toString()
     }
 
-    @Synchronized
     const val LOG_NOT_A_PAYMENT = "Bỏ qua (không khớp biến động)"
 
     /**
      * For finding out why a payment was missed. Notifications that are not payments, such as OTP
      * codes, are logged without their text, and balances are masked, also in older entries.
      */
+    @Synchronized
     fun addRecentLog(context: Context, pkg: String, title: String, text: String, result: String) {
         val arr = readJsonArray(context, KEY_RECENT_LOGS)
         val list = mutableListOf<JSONObject>()

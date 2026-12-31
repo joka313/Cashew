@@ -39,8 +39,8 @@ const List<BankNotificationOption> kBankTxSourceOptions = [
 const List<BankNotificationOption> kBankNotificationStyleOptions = [
   BankNotificationOption(
     value: "grid",
-    title: "Lưới danh mục",
-    description: "Kéo thông báo xuống, chạm một trong sáu danh mục.",
+    title: "Biểu tượng danh mục",
+    description: "Nếu sai danh mục, kéo thông báo xuống và chạm biểu tượng khác.",
   ),
   BankNotificationOption(
     value: "buttons",

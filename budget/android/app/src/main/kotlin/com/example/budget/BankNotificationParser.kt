@@ -279,7 +279,7 @@ object BankNotificationParser {
             .replace(Regex("""(?i)\bQR\s*-\s*"""), "")
             .replace(Regex("""\s+"""), " ")
             .trim(' ', '-', '.', ':', '/', '|')
-        if (cleaned.isEmpty()) return "Chuyển khoản $gateway"
+        if (cleaned.isEmpty()) return "$gateway transfer"
         return cleaned.replaceFirstChar { it.uppercase() }.take(80)
     }
 

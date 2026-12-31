@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Process
 import android.service.notification.StatusBarNotification
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.app.RemoteInput
@@ -153,11 +154,12 @@ class BankTxFlowTest {
         listOf("Dining")
     )
 
-    private fun tap(action: String, txId: String, category: String? = null) {
+    private fun tap(action: String, txId: String, category: String? = null, page: Int = 0) {
         BankTxNotificationActionReceiver().onReceive(
             context,
             Intent(action).putExtra(BankTxNotificationActionReceiver.EXTRA_TX_ID, txId)
                 .putExtra(BankTxNotificationActionReceiver.EXTRA_CATEGORY, category)
+                .putExtra(BankTxNotificationActionReceiver.EXTRA_PAGE, page)
         )
     }
 
@@ -177,8 +179,8 @@ class BankTxFlowTest {
         BankInboxSync.run(context)
         BankInboxSync.run(context)
         assertEquals(1, shown().size)
-        assertEquals("Giao dịch mới: -55.000₫", title(shown()[0]))
-        assertTrue(shown()[0].extras.getCharSequence(Notification.EXTRA_TEXT).toString().startsWith("Dining"))
+        assertEquals("−55.000₫ in Dining", title(shown()[0]))
+        assertEquals("Highlands Coffee", shown()[0].extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     }
 
     @Test
@@ -187,9 +189,9 @@ class BankTxFlowTest {
         inbox.add(item("a1", 10000.0).put("transfer_type", "in").put("status", "ignored"))
         BankInboxSync.run(context)
         val n = shown().single()
-        assertEquals("Giao dịch mới: +10.000₫", title(n))
+        assertEquals("+10.000₫, not counted", title(n))
         assertEquals(0L, n.timeoutAfter)
-        assertEquals("Vẫn tính", n.actions[0].title.toString())
+        assertEquals("Count it", n.actions[0].title.toString())
         tap(BankTxNotificationActionReceiver.ACTION_RESTORE, "a1")
         assertEquals("active", CashewNativeStore.getCachedTx(context, "a1")!!.status)
     }
@@ -248,8 +250,8 @@ class BankTxFlowTest {
         bankSays(mb, "Thông báo biến động số dư", mbText("+10,000", "110,000"))
         waitFor("both sides") { shown().size == 2 }
         assertEquals(
-            setOf("Giao dịch mới: -10.000₫", "Giao dịch mới: +10.000₫"),
-            shown().map { title(it) }.toSet()
+            setOf("−10.000₫", "+10.000₫"),
+            shown().map { title(it).substringBefore(" in ") }.toSet()
         )
     }
 
@@ -285,7 +287,7 @@ class BankTxFlowTest {
         assertEquals("[]", BankProcess.drainPendingUpdates(context))
 
         BankProcess.call(context, "sendTestNotification", "buttons")
-        assertEquals("Giao dịch mới: -55.000₫", title(shown().single()))
+        assertEquals("−55.000₫ in Dining", title(shown().single()))
     }
 
     /** The phone and SePay reached the server in the same second, so it stored two entries. */
@@ -317,11 +319,11 @@ class BankTxFlowTest {
         startWatching()
         bankSays(mb, "Thông báo biến động số dư", mbText("-10,000", "90,000"))
         waitFor("first side") { shown().size == 1 }
-        assertEquals("Giao dịch mới: -10.000₫", title(shown()[0]))
+        assertTrue(title(shown()[0]).startsWith("−10.000₫ in "))
         bankSays(vp, "+ 10,000 ₫", "Tài khoản: 01****99\nSố dư: 110,000 ₫")
-        waitFor("transfer") { shown().any { title(it).startsWith("Chuyển") } }
+        waitFor("transfer") { shown().any { title(it).contains(" moved from ") } }
         val n = shown().single()
-        assertEquals("Chuyển 10.000₫ từ MBBank sang VPBank", title(n))
+        assertEquals("10.000₫ moved from MBBank to VPBank", title(n))
         assertEquals(0L, n.timeoutAfter)
         assertEquals(BankTxNotificationHelper.CHANNEL_ID_HIGH, n.channelId)
 
@@ -345,8 +347,8 @@ class BankTxFlowTest {
         BankInboxSync.run(context)
         online = false
         bankSays(vp, "- 10,000 ₫", "Tài khoản: 01****99\nSố dư: 90,000 ₫")
-        waitFor("transfer") { shown().any { title(it).startsWith("Chuyển") } }
-        assertEquals("Chuyển 10.000₫ từ VPBank sang MBBank", title(shown().single()))
+        waitFor("transfer") { shown().any { title(it).contains(" moved from ") } }
+        assertEquals("10.000₫ moved from VPBank to MBBank", title(shown().single()))
 
         online = true
         assertTrue(BankInboxSync.run(context))
@@ -363,7 +365,7 @@ class BankTxFlowTest {
         bankSays(mb, "Thông báo biến động số dư", mbText("-10,000", "90,000"))
         bankSays(vp, "+ 12,000 ₫", "Tài khoản: 01****99\nSố dư: 112,000 ₫")
         waitFor("both") { shown().size == 2 }
-        assertTrue(shown().all { title(it).startsWith("Giao dịch mới") })
+        assertTrue(shown().all { title(it).contains("₫ in ") })
     }
 
     @Test
@@ -435,7 +437,7 @@ class BankTxFlowTest {
         inbox.add(item("a1", 55000.0))
         BankInboxSync.run(context)
         tap(BankTxNotificationActionReceiver.ACTION_SELECT_CATEGORY, "a1", "Transit")
-        assertEquals("Đã lưu vào Transit", title(shown().single()))
+        assertEquals("−55.000₫ in Transit", title(shown().single()))
         waitFor("classify") { classified.any { it.optString("categoryName") == "Transit" } }
         waitFor("queue emptied") { CashewNativeStore.getDecisions(context).isEmpty() }
         assertEquals("Transit", pending().last { it.getString("id") == "a1" }.getString("category_name"))
@@ -475,7 +477,7 @@ class BankTxFlowTest {
 
         // The notification still carries the old id and must keep working in place
         tap(BankTxNotificationActionReceiver.ACTION_SELECT_CATEGORY, "local_1", "Shopping")
-        assertEquals("Đã lưu vào Shopping", title(shown().single()))
+        assertEquals("−55.000₫ in Shopping", title(shown().single()))
         waitFor("sent under server id") { inbox.last().getString("category_name") == "Shopping" }
     }
 
@@ -510,10 +512,10 @@ class BankTxFlowTest {
         type("zzz")
         assertTrue(
             shown().single().extras.getCharSequence(Notification.EXTRA_TEXT).toString()
-                .startsWith("Không có danh mục")
+                .startsWith("No category")
         )
         type("mua sam")
-        assertEquals("Đã lưu vào Shopping", title(shown().single()))
+        assertEquals("−55.000₫ in Shopping", title(shown().single()))
     }
 
     @Test
@@ -526,33 +528,107 @@ class BankTxFlowTest {
         val all = shown()
         assertEquals(3, all.size)
         val buttons = all.first { (it.actions?.size ?: 0) == 3 }
-        assertEquals("Danh mục khác", buttons.actions[2].title.toString())
+        assertEquals("Other category", buttons.actions[2].title.toString())
         val reply = all.first { it.actions?.any { a -> a.remoteInputs != null } == true }
         assertEquals(3, reply.actions[0].remoteInputs[0].choices.size)
         assertTrue(all.any { it.bigContentView != null })
     }
 
+    /** The user's own fourteen categories. */
+    private fun useFourteenCategories() = CashewNativeStore.syncConfig(
+        context, server.url("/").toString(), "test", true, CashewNativeStore.DEFAULT_PACKAGES,
+        listOf(
+            "Dining", "Shopping", "Transit", "Entertainment", "Bills & Fees", "Gifts", "Beauty",
+            "Work", "Travel", "Lend & Borrow", "Housing", "Wedding", "Health", "Pets"
+        ),
+        listOf("Income")
+    )
+
+    private fun expanded(width: Int = 290): View {
+        val density = context.resources.displayMetrics.density
+        val root = FrameLayout(context)
+        val night = context.resources.configuration.isNightModeActive
+        root.setBackgroundColor(Color.parseColor(if (night) "#1F2328" else "#FFFFFF"))
+        root.addView(shown().single().bigContentView.apply(context, root))
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec((width * density).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        return root
+    }
+
+    private fun cells(root: View): List<View> = listOf(R.id.notif_row_1, R.id.notif_row_2)
+        .map { root.findViewById<ViewGroup>(it) }
+        .flatMap { row -> (0 until row.childCount).map { row.getChildAt(it) } }
+        .filter { it.visibility == View.VISIBLE }
+
+    private fun labels(root: View) =
+        cells(root).map { it.findViewById<TextView>(R.id.cell_label).text.toString() }
+
     private fun screenshotGrid(name: String) {
+        useFourteenCategories()
         val tx = localTx().copy(id = "test_grid")
         CashewNativeStore.cacheTx(context, tx)
         BankTxNotificationHelper.showNewTransaction(context, tx)
         val density = context.resources.displayMetrics.density
-        val width = (340 * density).toInt()
-        val night = name.contains("dark")
-        val root = FrameLayout(context).apply { setBackgroundColor(Color.parseColor(if (night) "#1F2328" else "#FFFFFF")) }
-        val pad = (12 * density).toInt()
-        root.setPadding(pad, pad, pad, pad)
-        root.addView(shown().first { it.bigContentView != null }.bigContentView.apply(context, root))
-        capture(root, width, name)
-        val chip = root.findViewById<View>(R.id.notif_chip_0)
-        assertTrue(chip.height >= 42 * density - 1)
-        for (id in listOf(R.id.btn_ignore, R.id.btn_page, R.id.btn_edit)) {
-            val button = root.findViewById<TextView>(id)
-            assertEquals(View.VISIBLE, button.visibility)
-            // Text laid out wider than its button is drawn outside of it
-            assertTrue("${button.text} is cut off", button.layout.width <= button.width)
-            assertEquals("${button.text} is shortened", 0, button.layout.getEllipsisCount(0))
+        for (page in 0..1) {
+            val root = expanded()
+            capture(root, root.width, "$name-${page + 1}")
+            assertEquals(8, cells(root).size)
+            // An expanded notification is cut off at 256dp, of which the system uses about 56
+            assertTrue("${root.height / density}dp high", root.height <= 200 * density)
+            for (cell in cells(root)) {
+                val label = cell.findViewById<TextView>(R.id.cell_label)
+                assertTrue(cell.height >= 60 * density)
+                assertEquals("${label.text} is shortened", 0, label.layout.getEllipsisCount(0))
+                assertEquals("${label.text} is cut off", 1, label.lineCount)
+            }
+            if (page == 0) {
+                tap(BankTxNotificationActionReceiver.ACTION_PAGE, tx.id, page = 1)
+            }
         }
+    }
+
+    @Test
+    fun wrongCategoryIsCorrectedInsideTheNotification() {
+        useFourteenCategories()
+        startWatching()
+        inbox.add(item("a1", 55000.0))
+        BankInboxSync.run(context)
+        assertEquals("Dining, selected", cells(expanded()).first().contentDescription)
+        assertEquals("Dining", labels(expanded()).first())
+
+        tap(BankTxNotificationActionReceiver.ACTION_PAGE, "a1", page = 1)
+        assertEquals(listOf("Don't count", "Edit name"), labels(expanded()).takeLast(2))
+        tap(BankTxNotificationActionReceiver.ACTION_PAGE, "a1", page = Int.MAX_VALUE)
+        assertEquals("the last page stays", "Edit name", labels(expanded()).last())
+
+        tap(BankTxNotificationActionReceiver.ACTION_SELECT_CATEGORY, "a1", "Wedding")
+        assertEquals("−55.000₫ in Wedding", title(shown().single()))
+        assertEquals("Category changed", expanded().findViewById<TextView>(R.id.notif_title).text.toString())
+        val selected = cells(expanded()).single { it.contentDescription.endsWith(", selected") }
+        assertEquals("Wedding, selected", selected.contentDescription)
+
+        tap(BankTxNotificationActionReceiver.ACTION_IGNORE, "a1")
+        assertEquals("−55.000₫, not counted", title(shown().single()))
+        assertEquals("ignored", CashewNativeStore.getCachedTx(context, "a1")!!.status)
+        assertTrue(cells(expanded()).none { it.contentDescription.endsWith(", selected") })
+
+        tap(BankTxNotificationActionReceiver.ACTION_SELECT_CATEGORY, "a1", "Health")
+        assertEquals("−55.000₫ in Health", title(shown().single()))
+        assertEquals("active", CashewNativeStore.getCachedTx(context, "a1")!!.status)
+    }
+
+    @Test
+    fun aPaymentNobodyTouchesIsRecordedWithItsCategory() {
+        configure(source = CashewNativeStore.SOURCE_BANK_APPS)
+        startWatching()
+        bankSays(mb, "Thông báo biến động số dư", mbText("-5,000", "100,000"))
+        waitFor("shown") { shown().size == 1 }
+        val recorded = pending().last()
+        assertEquals("active", recorded.getString("status"))
+        assertTrue(recorded.getString("category_name").isNotEmpty())
     }
 
     private fun capture(view: View, width: Int, name: String) {
@@ -576,12 +652,13 @@ class BankTxFlowTest {
 
     @Test
     fun quickEditWindow() {
+        useFourteenCategories()
         CashewNativeStore.cacheTx(context, localTx())
         val activity = org.robolectric.Robolectric.buildActivity(
             BankTxQuickEditActivity::class.java,
             Intent().putExtra(BankTxNotificationActionReceiver.EXTRA_TX_ID, "local_1")
         ).setup().get()
-        val content = activity.findViewById<View>(R.id.quick_edit_amount).parent as View
+        val content = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
         capture(content, (340 * context.resources.displayMetrics.density).toInt(), "quick-edit")
     }
 }

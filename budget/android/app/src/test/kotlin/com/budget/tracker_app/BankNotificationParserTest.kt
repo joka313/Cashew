@@ -43,7 +43,7 @@ class BankNotificationParserTest {
         val body = "Tài khoản: 01****99\nSố dư: 12,345,678 ₫"
         val bare = check(vp, "- 10,000 ₫", body, "out", 10000.0)
         assertEquals("", bare.content)
-        assertEquals("Chuyển khoản VPBank", bare.title)
+        assertEquals("VPBank transfer", bare.title)
         val full = check(vp, "+ 10,000 ₫", "$body\nNội dung: NGUYEN VAN A chuyen tien", "in", 10000.0)
         assertEquals("NGUYEN VAN A chuyen tien", full.content)
     }
