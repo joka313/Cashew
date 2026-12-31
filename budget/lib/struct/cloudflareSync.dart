@@ -341,6 +341,10 @@ Future<bool> applyBankInboxItem({
 
 /// Imports the [changed] inbox entries. [pool] holds everything else known about
 /// recent payments, to recognise entries stored twice and transfers with.
+///
+/// Only the phone that announces payments knows which ones the user said are not
+/// transfers. Elsewhere [decidesTransfers] is false, and a payment that is already
+/// recorded as an ordinary one stays that way.
 Future<int> importBankItems({
   required List<Map<String, dynamic>> changed,
   required List<Map<String, dynamic>> pool,
@@ -348,6 +352,7 @@ Future<int> importBankItems({
   required List<TransactionCategory> allCategories,
   required List<TransactionWallet> allWallets,
   required List<Transaction> allTransactions,
+  bool decidesTransfers = true,
 }) async {
   final Map<String, Map<String, dynamic>> known = {
     for (final Map<String, dynamic> item in [...pool, ...changed])
@@ -362,6 +367,17 @@ Future<int> importBankItems({
     final Transaction? existing = await database
         .tryGetTransactionFromPk(bankTransactionPk(item["id"].toString()));
     if (existing == null) toApply.add(item);
+  }
+
+  final Set<String> decidedElsewhere = {};
+  if (!decidesTransfers) {
+    for (final String id in known.keys) {
+      final Transaction? existing =
+          await database.tryGetTransactionFromPk(bankTransactionPk(id));
+      if (existing != null && !isRecordedBankTransfer(existing)) {
+        decidedElsewhere.add(id);
+      }
+    }
   }
 
   int applied = 0;
@@ -389,7 +405,7 @@ Future<int> importBankItems({
       await recordOwnBankTransfers(
         pool: known.values.where((i) => !duplicates.contains(i["id"])).toList(),
         touchedIds: {for (final item in toApply) item["id"].toString()},
-        notTransferIds: notTransferIds,
+        notTransferIds: {...notTransferIds, ...decidedElsewhere},
         allWallets: allWallets,
         allTransactions: allTransactions,
         walletFor: (String gateway) =>
@@ -457,6 +473,7 @@ Future<int> pullBankInboxFromCloudflare({
     allCategories: allCategories,
     allWallets: allWallets,
     allTransactions: allTransactions,
+    decidesTransfers: BankNotificationBridge.isSupported,
   );
 
   if (maxUpdatedAt.isNotEmpty && maxUpdatedAt != cursor) {

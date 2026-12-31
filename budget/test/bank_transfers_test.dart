@@ -144,11 +144,13 @@ void main() {
     Future<void> sync(List<Map<String, dynamic>> changed,
         {List<Map<String, dynamic>>? pool,
         Set<String> split = const {},
+        bool onPhone = true,
         List<Transaction> manual = const []}) async {
       await importBankItems(
           changed: changed,
           pool: pool ?? changed,
           notTransferIds: split,
+          decidesTransfers: onPhone,
           allCategories: categories,
           allWallets: wallets,
           allTransactions: manual);
@@ -187,6 +189,25 @@ void main() {
       expect((await tx("local_1"))!.categoryFk, "0");
       await sync([{...local, "status": "ignored"}, out], pool: [out, into]);
       expect(await tx("local_1"), isNull);
+      await expectTransfer();
+    });
+
+    test('another device keeps what the phone decided', () async {
+      final active = {...into, "status": "active"};
+      // Split on the phone; the other device only received the result
+      await sync([out, into]);
+      await sync([out, active], split: {"o", "i"});
+      await sync([out, active], onPhone: false);
+      for (final id in ["o", "i"]) {
+        final t = (await tx(id))!;
+        expect([t.categoryFk, t.pairedTransactionFk], ["food", null]);
+      }
+    });
+
+    test('another device keeps and recognises transfers', () async {
+      await sync([out, into], onPhone: false);
+      await expectTransfer();
+      await sync([out, {...into, "status": "active"}], onPhone: false);
       await expectTransfer();
     });
 

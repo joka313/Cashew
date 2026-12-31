@@ -51,7 +51,7 @@ running && echo "OK    new app opens" || { echo "FAIL  new app does not open"; f
 adb exec-out screencap -p > /tmp/updated.png; echo "PNG updated.png $(base64 -w0 /tmp/updated.png)"
 check "data kept" "$(database "$count")" "$before"
 
-adb shell dumpsys notification | grep -A9 -i "live notification listeners" | grep -q $P/ && echo "OK    may still read notifications" || { echo "FAIL  notification access lost"; fail=1; }
+case "$(adb shell settings get secure enabled_notification_listeners)" in *$P/*) true;; *) false;; esac && echo "OK    may still read notifications" || { echo "FAIL  notification access lost"; fail=1; }
 on_device "content call --uri content://$P.bank --method syncConfig --arg '{\"source\":\"bankapps\",\"enabledPackages\":[\"com.android.shell\"],\"expenseCategories\":[\"Dining\",\"Shopping\"]}'" > /dev/null
 sleep 3
 on_device "su 2000 cmd notification post -t '- 12,000 ₫' t1 'So du: 90,000 VND'" > /dev/null; sleep 8
