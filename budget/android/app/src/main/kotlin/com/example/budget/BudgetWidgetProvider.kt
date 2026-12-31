@@ -105,7 +105,7 @@ class BudgetWidgetProvider : HomeWidgetProvider() {
                     }
                     views.setOnClickPendingIntent(
                         R.id.widget_container,
-                        HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, launchUri)
+                        HomeWidgetLaunchIntent.getActivity(context, CashewActivity::class.java, launchUri)
                     )
                 } catch (_: Exception) {
                 }
@@ -116,7 +116,7 @@ class BudgetWidgetProvider : HomeWidgetProvider() {
                     R.id.plus_button,
                     HomeWidgetLaunchIntent.getActivity(
                         context,
-                        MainActivity::class.java,
+                        CashewActivity::class.java,
                         Uri.parse("addTransactionWidget")
                     )
                 )

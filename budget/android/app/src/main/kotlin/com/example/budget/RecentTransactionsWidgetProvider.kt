@@ -87,7 +87,7 @@ class RecentTransactionsWidgetProvider : HomeWidgetProvider() {
                             val uri = Uri.parse("transactionWidget?txPk=${Uri.encode(txPk)}")
                             views.setOnClickPendingIntent(
                                 ROW_IDS[i],
-                                HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, uri)
+                                HomeWidgetLaunchIntent.getActivity(context, CashewActivity::class.java, uri)
                             )
                         } catch (_: Exception) {
                         }
@@ -102,7 +102,7 @@ class RecentTransactionsWidgetProvider : HomeWidgetProvider() {
                     R.id.recent_header,
                     HomeWidgetLaunchIntent.getActivity(
                         context,
-                        MainActivity::class.java,
+                        CashewActivity::class.java,
                         Uri.parse("recentTransactionsWidget")
                     )
                 )
@@ -110,7 +110,7 @@ class RecentTransactionsWidgetProvider : HomeWidgetProvider() {
                     R.id.plus_button,
                     HomeWidgetLaunchIntent.getActivity(
                         context,
-                        MainActivity::class.java,
+                        CashewActivity::class.java,
                         Uri.parse("addTransactionWidget")
                     )
                 )

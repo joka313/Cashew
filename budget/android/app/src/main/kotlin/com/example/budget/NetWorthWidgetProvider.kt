@@ -68,7 +68,7 @@ class NetWorthWidgetProvider : HomeWidgetProvider() {
                 try {
                     val pendingIntentWithData = HomeWidgetLaunchIntent.getActivity(
                         context,
-                        MainActivity::class.java,
+                        CashewActivity::class.java,
                         Uri.parse("netWorthLaunchWidget")
                     )
                     setOnClickPendingIntent(R.id.widget_container, pendingIntentWithData)

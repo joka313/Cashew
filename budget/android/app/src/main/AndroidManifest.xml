@@ -40,7 +40,7 @@
         android:value="true" /> -->
         <activity
             android:exported="true" 
-            android:name=".MainActivity"
+            android:name=".CashewActivity"
             android:launchMode="singleInstance"
             android:resizeableActivity="true"
             android:theme="@style/LaunchTheme"
@@ -73,11 +73,30 @@
               android:name="io.flutter.embedding.android.SplashScreenDrawable"
               android:resource="@drawable/launch_background"
               />
+        </activity>
+        <!-- The home screen icon: exactly one of these two is enabled (see LauncherIcon).
+             The first keeps the activity's old name, so icons already on a home screen stay. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".CashewActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".DarkIconActivity"
+            android:targetActivity=".CashewActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_dark">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
             <intent-filter>

@@ -22,4 +22,6 @@
     <color name="cashew_widget_muted">#A8B2C1</color>
     <color name="cashew_widget_inner_tile">#22FFFFFF</color>
     <color name="cashew_widget_progress_track">#2EFFFFFF</color>
+    <!-- Behind the logo on the home screen -->
+    <color name="launcher_background">@color/launcher_background_dark</color>
 </resources>

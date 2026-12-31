@@ -71,7 +71,7 @@ class BankNotificationListenerService : NotificationListenerService() {
 
         val parsed = BankNotificationParser.parse(pkg, title, bestText, sbn.postTime)
         if (parsed == null) {
-            CashewNativeStore.addRecentLog(this, pkg, title, bestText, "Bỏ qua (không khớp biến động)")
+            CashewNativeStore.addRecentLog(this, pkg, title, bestText, CashewNativeStore.LOG_NOT_A_PAYMENT)
             return
         }
 

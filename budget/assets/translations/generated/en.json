@@ -85,6 +85,8 @@
   "material-you": "Material You",
   "material-you-description": "Use a colorful expressive interface",
   "theme-mode": "Theme Mode",
+  "app-icon": "App Icon",
+  "app-icon-description": "If the icon stays white in dark mode, choose Dark. Cashew may close once.",
   "preferences": "Preferences",
   "language": "Language",
   "username": "Username",

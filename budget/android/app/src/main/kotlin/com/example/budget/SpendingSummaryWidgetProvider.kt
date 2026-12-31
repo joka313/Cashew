@@ -73,7 +73,7 @@ class SpendingSummaryWidgetProvider : HomeWidgetProvider() {
                     R.id.tile_expense,
                     HomeWidgetLaunchIntent.getActivity(
                         context,
-                        MainActivity::class.java,
+                        CashewActivity::class.java,
                         Uri.parse("spendingSummaryWidget?type=expense")
                     )
                 )
@@ -81,7 +81,7 @@ class SpendingSummaryWidgetProvider : HomeWidgetProvider() {
                     R.id.tile_income,
                     HomeWidgetLaunchIntent.getActivity(
                         context,
-                        MainActivity::class.java,
+                        CashewActivity::class.java,
                         Uri.parse("spendingSummaryWidget?type=income")
                     )
                 )
@@ -89,7 +89,7 @@ class SpendingSummaryWidgetProvider : HomeWidgetProvider() {
                     R.id.plus_button,
                     HomeWidgetLaunchIntent.getActivity(
                         context,
-                        MainActivity::class.java,
+                        CashewActivity::class.java,
                         Uri.parse("addTransactionWidget")
                     )
                 )

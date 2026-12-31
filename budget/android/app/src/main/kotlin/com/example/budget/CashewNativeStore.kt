@@ -620,6 +620,12 @@ object CashewNativeStore {
     }
 
     @Synchronized
+    const val LOG_NOT_A_PAYMENT = "Bỏ qua (không khớp biến động)"
+
+    /**
+     * For finding out why a payment was missed. Notifications that are not payments, such as OTP
+     * codes, are logged without their text, and balances are masked, also in older entries.
+     */
     fun addRecentLog(context: Context, pkg: String, title: String, text: String, result: String) {
         val arr = readJsonArray(context, KEY_RECENT_LOGS)
         val list = mutableListOf<JSONObject>()
@@ -636,6 +642,12 @@ object CashewNativeStore {
         for (i in 0 until arr.length()) {
             if (list.size >= 20) break
             arr.optJSONObject(i)?.let { list.add(it) }
+        }
+        list.forEach { entry ->
+            val keep = entry.optString("result") != LOG_NOT_A_PAYMENT
+            for (key in listOf("title", "text")) {
+                entry.put(key, if (keep) BankNotificationParser.maskBalance(entry.optString(key)) else "")
+            }
         }
         prefs(context).edit().putString(KEY_RECENT_LOGS, JSONArray(list).toString()).apply()
     }

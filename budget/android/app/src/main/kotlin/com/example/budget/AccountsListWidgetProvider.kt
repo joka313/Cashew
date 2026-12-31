@@ -89,7 +89,7 @@ class AccountsListWidgetProvider : HomeWidgetProvider() {
                             val uri = Uri.parse("walletWidget?walletPk=${Uri.encode(walletPk)}")
                             views.setOnClickPendingIntent(
                                 ROW_IDS[i],
-                                HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, uri)
+                                HomeWidgetLaunchIntent.getActivity(context, CashewActivity::class.java, uri)
                             )
                         } catch (_: Exception) {
                         }
@@ -104,7 +104,7 @@ class AccountsListWidgetProvider : HomeWidgetProvider() {
                     R.id.accounts_header,
                     HomeWidgetLaunchIntent.getActivity(
                         context,
-                        MainActivity::class.java,
+                        CashewActivity::class.java,
                         Uri.parse("netWorthLaunchWidget")
                     )
                 )
@@ -112,7 +112,7 @@ class AccountsListWidgetProvider : HomeWidgetProvider() {
                     R.id.plus_button,
                     HomeWidgetLaunchIntent.getActivity(
                         context,
-                        MainActivity::class.java,
+                        CashewActivity::class.java,
                         Uri.parse("addTransactionWidget")
                     )
                 )

@@ -21,7 +21,7 @@ import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
-class MainActivity : FlutterFragmentActivity() {
+class CashewActivity : FlutterFragmentActivity() {
     companion object {
         private const val CHANNEL = "com.budget.tracker_app/bank_notifications"
         private const val REQ_POST_NOTIF = 7314
@@ -106,6 +106,13 @@ class MainActivity : FlutterFragmentActivity() {
                 "sendTestNotification" -> inBankProcess(result) {
                     BankProcess.call(applicationContext, "sendTestNotification", call.argument<String>("style"))
                     true
+                }
+
+                "isIconAlwaysDark" -> result.success(LauncherIcon.isAlwaysDark(this))
+
+                "setIconAlwaysDark" -> {
+                    LauncherIcon.setAlwaysDark(this, call.arguments == true)
+                    result.success(true)
                 }
 
                 "refreshAllWidgets" -> {

@@ -39,7 +39,7 @@ expect_notification 10.000 "reads a bank notification without the Cashew screen 
 running $P && echo "NOTE  main process is running too"
 echo "RSS/PSS MB, bank process only: $(pss $P:bank)"
 
-adb shell am start -W -n $P/com.budget.tracker_app.MainActivity | grep -E "Status|TotalTime"
+adb shell am start -W -n $P/com.budget.tracker_app.CashewActivity | grep -E "Status|TotalTime"
 sleep 25
 running $P && echo "OK    Cashew screen opened" || { echo "FAIL  Cashew screen did not start"; fail=1; }
 echo "PSS MB, screen open: main $(pss $P), bank $(pss $P:bank)"
@@ -69,5 +69,27 @@ expect_notification 34.000 "reads bank notifications after its own process was k
 
 echo "Scheduled background work:"
 adb shell dumpsys jobscheduler | grep -A25 "JOB #.*$P" | grep -E "JOB #|PERIODIC|Network type" | head -12
+
+# The home screen icon in light mode, in dark mode, and with "always dark" chosen
+read -r W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed -E 's/.*: ([0-9]+)x([0-9]+)/\1 \2/')
+photo() { # app drawer, printed for the build log
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  adb shell input swipe $((W/2)) $((H*85/100)) $((W/2)) $((H/5)) 250; sleep 4
+  adb exec-out screencap -p > "/tmp/$1.png"
+  echo "PNG $1.png $(base64 -w0 "/tmp/$1.png")"
+}
+icons() { adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $P | tr -d '\r' | grep "$P/" | sed 's/.*\.//' | xargs; }
+expect_icon() { [ "$(icons)" = "$1" ] && echo "OK    home screen icon is $1" || { echo "FAIL  home screen icons: $(icons), expected $1"; fail=1; }; }
+expect_icon MainActivity
+adb shell cmd uimode night no > /dev/null; sleep 3; photo icon-light
+adb shell cmd uimode night yes > /dev/null; sleep 5; photo icon-dark-mode
+adb shell pm enable $P/com.budget.tracker_app.DarkIconActivity > /dev/null
+adb shell pm disable $P/com.budget.tracker_app.MainActivity > /dev/null
+adb shell cmd uimode night no > /dev/null; sleep 5
+expect_icon DarkIconActivity
+photo icon-always-dark
+adb shell am start -W -n $P/com.budget.tracker_app.DarkIconActivity | grep -E "Status"
+sleep 5
+running $P && echo "OK    Cashew opens from the dark icon" || { echo "FAIL  Cashew does not open from the dark icon"; fail=1; }
 adb logcat -d -b crash | tail -30
 exit $fail

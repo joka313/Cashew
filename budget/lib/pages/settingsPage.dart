@@ -13,6 +13,7 @@ import 'package:budget/pages/homePage/homePageWalletSwitcher.dart';
 import 'package:budget/pages/objectivesListPage.dart';
 import 'package:budget/pages/transactionsListPage.dart';
 import 'package:budget/pages/upcomingOverdueTransactionsPage.dart';
+import 'package:budget/struct/launcherIcon.dart';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/defaultPreferences.dart';
@@ -584,6 +585,7 @@ class SettingsPageContent extends StatelessWidget {
                     : Icons.brush_rounded,
               ),
             ThemeSettingsDropdown(),
+            if (LauncherIcon.isSupported) const AppIconSetting(),
           ],
         ),
 
@@ -758,6 +760,43 @@ class _ThemeSettingsDropdownState extends State<ThemeSettingsDropdown> {
       getLabel: (item) {
         return item.tr();
       },
+    );
+  }
+}
+
+class AppIconSetting extends StatefulWidget {
+  const AppIconSetting({super.key});
+
+  @override
+  State<AppIconSetting> createState() => _AppIconSettingState();
+}
+
+class _AppIconSettingState extends State<AppIconSetting> {
+  bool? alwaysDark;
+
+  @override
+  void initState() {
+    super.initState();
+    LauncherIcon.isAlwaysDark().then((value) {
+      if (mounted) setState(() => alwaysDark = value);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (alwaysDark == null) return const SizedBox.shrink();
+    return SettingsContainerDropdown(
+      title: "app-icon".tr(),
+      description: "app-icon-description".tr(),
+      icon: appStateSettings["outlinedIcons"]
+          ? Icons.apps_outlined
+          : Icons.apps_rounded,
+      initial: alwaysDark! ? "dark" : "system",
+      items: const ["system", "dark"],
+      onChanged: (value) async {
+        await LauncherIcon.setAlwaysDark(value == "dark");
+      },
+      getLabel: (item) => item.toString().tr(),
     );
   }
 }

@@ -379,6 +379,30 @@ class BankTxFlowTest {
     }
 
     @Test
+    fun logKeepsNoOtpAndNoBalance() {
+        startWatching()
+        bankSays(mb, "Mã OTP", "Ma OTP cua ban la 482913. Khong chia se ma nay.")
+        waitFor("otp logged") { CashewNativeStore.getRecentLogsJson(context).contains(CashewNativeStore.LOG_NOT_A_PAYMENT) }
+        bankSays(mb, "Thông báo biến động số dư", mbText("-5,000", "7,654,321"))
+        waitFor("payment logged") { CashewNativeStore.getRecentLogsJson(context).contains("5,000") }
+        val log = CashewNativeStore.getRecentLogsJson(context)
+        assertTrue(log, !log.contains("482913") && !log.contains("7,654") && !log.contains("654,321"))
+    }
+
+    @Test
+    fun darkIconSwapsTheHomeScreenIcon() {
+        fun icons() = context.packageManager.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName), 0
+        ).map { it.activityInfo.name.substringAfterLast('.') }
+        assertEquals(listOf("MainActivity"), icons())
+        LauncherIcon.setAlwaysDark(context, true)
+        assertEquals(listOf("DarkIconActivity"), icons())
+        assertTrue(LauncherIcon.isAlwaysDark(context))
+        LauncherIcon.setAlwaysDark(context, false)
+        assertEquals(listOf("MainActivity"), icons())
+    }
+
+    @Test
     fun groupSummaryIsReadButNotCountedTwice() {
         startWatching()
         val text = mbText("-5,000", "100,000")

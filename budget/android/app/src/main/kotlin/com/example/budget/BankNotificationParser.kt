@@ -109,6 +109,11 @@ object BankNotificationParser {
             """\s*[:\-]?\s*[+\-]?\s*(?:\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:VND|VNĐ|₫|đ)?""",
         FLAGS
     )
+    private val NUMBER = Regex("""\d[\d.,]*""")
+
+    fun maskBalance(text: String): String =
+        BALANCE_SEGMENT_PATTERN.toRegex().replace(text) { NUMBER.replace(it.value, "•••") }
+
     private val LABELLED_AMOUNT_PATTERN = Pattern.compile(
         """(?<!\p{L})(?:GD|PS|Bien\s*dong|Biến\s*động|So\s*tien(?:\s*GD)?|Số\s*tiền(?:\s*GD)?)\s*[:\-]?\s*([+\-])\s*$AMOUNT""",
         FLAGS

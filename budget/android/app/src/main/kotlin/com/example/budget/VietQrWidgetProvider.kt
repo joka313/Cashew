@@ -41,7 +41,7 @@ class VietQrWidgetProvider : HomeWidgetProvider() {
                 try {
                     val pendingIntentWithData = HomeWidgetLaunchIntent.getActivity(
                         context,
-                        MainActivity::class.java,
+                        CashewActivity::class.java,
                         Uri.parse("vietQrScanWidget")
                     )
                     setOnClickPendingIntent(R.id.widget_container, pendingIntentWithData)
