@@ -155,7 +155,6 @@ class BankNotificationListenerService : NotificationListenerService() {
             status = if (parsed.autoIgnored) "ignored" else "active",
             updatedAt = CashewNativeStore.nowIsoUtc(),
             suggestions = listOf(guess),
-            categories = categories,
             origin = "phone"
         )
     }

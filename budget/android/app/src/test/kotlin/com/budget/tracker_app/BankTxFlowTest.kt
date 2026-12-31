@@ -150,7 +150,7 @@ class BankTxFlowTest {
     private fun localTx() = BankTxRecord(
         "local_1", "MBBank", "out", 55000.0, "Highlands", "HIGHLANDS", null,
         CashewNativeStore.nowVietnamDateTime(), "Dining", "active", CashewNativeStore.nowIsoUtc(),
-        listOf("Dining"), listOf("Dining")
+        listOf("Dining")
     )
 
     private fun tap(action: String, txId: String, category: String? = null) {
@@ -251,6 +251,41 @@ class BankTxFlowTest {
             setOf("Giao dịch mới: -10.000₫", "Giao dịch mới: +10.000₫"),
             shown().map { title(it) }.toSet()
         )
+    }
+
+    private fun periodicJob() =
+        context.getSystemService(android.app.job.JobScheduler::class.java).allPendingJobs.singleOrNull { it.id == 7313 }
+
+    @Test
+    fun bankAppsOnlyNeverPollsTheServer() {
+        configure(source = CashewNativeStore.SOURCE_BOTH)
+        BankInboxSyncJobService.scheduleOrCancel(context)
+        assertEquals(15 * 60 * 1000L, periodicJob()!!.intervalMillis)
+        configure(source = CashewNativeStore.SOURCE_BANK_APPS)
+        BankInboxSyncJobService.scheduleOrCancel(context)
+        assertEquals(3 * 60 * 60 * 1000L, periodicJob()!!.intervalMillis)
+    }
+
+    @Test
+    fun theScreenReachesTheBankProcess() {
+        val config = JSONObject().put("source", "bankapps").put("style", "reply")
+            .put("enabledPackages", JSONArray(listOf(vp))).put("expenseCategories", JSONArray(listOf("Dining", "Work")))
+            .put("recordsTransfers", true)
+            .put("categoryLooks", JSONArray(listOf(JSONObject().put("name", "Work").put("color", 0xFF1E88E5L))))
+        BankProcess.call(context, "syncConfig", config.toString())
+        assertEquals("bankapps", CashewNativeStore.getSource(context))
+        assertEquals(setOf(vp), CashewNativeStore.getEnabledPackages(context))
+        assertEquals(listOf("Dining", "Work"), CashewNativeStore.getCategories(context, "out"))
+        assertEquals(0xFF1E88E5.toInt(), CashewNativeStore.getCategoryLook(context, "Work")!!.color)
+
+        // More than one portion, in order, and only once
+        repeat(450) { CashewNativeStore.enqueuePendingUpdate(context, localTx().copy(id = "a$it")) }
+        val drained = JSONArray(BankProcess.drainPendingUpdates(context))
+        assertEquals((0 until 450).map { "a$it" }, (0 until drained.length()).map { drained.getJSONObject(it).getString("id") })
+        assertEquals("[]", BankProcess.drainPendingUpdates(context))
+
+        BankProcess.call(context, "sendTestNotification", "buttons")
+        assertEquals("Giao dịch mới: -55.000₫", title(shown().single()))
     }
 
     /** The phone and SePay reached the server in the same second, so it stored two entries. */

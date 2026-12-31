@@ -18,6 +18,8 @@ import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterFragmentActivity() {
     companion object {
@@ -28,6 +30,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var methodChannel: MethodChannel? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var receiverRegistered = false
+    private val background = Executors.newCachedThreadPool()
 
     private val bankTxChangedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -79,64 +82,30 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
 
-                "syncConfig" -> {
-                    val workerUrl = call.argument<String>("workerUrl") ?: ""
-                    val syncToken = call.argument<String>("syncToken") ?: ""
-                    val listenerEnabled = call.argument<Boolean>("listenerEnabled") ?: true
-                    val packagesList = call.argument<List<String>>("enabledPackages")
-                        ?: CashewNativeStore.DEFAULT_PACKAGES.toList()
-                    val expenseCats = call.argument<List<String>>("expenseCategories") ?: emptyList()
-                    val incomeCats = call.argument<List<String>>("incomeCategories") ?: emptyList()
-
-                    CashewNativeStore.syncConfig(
-                        context = applicationContext,
-                        workerUrl = workerUrl,
-                        syncToken = syncToken,
-                        listenerEnabled = listenerEnabled,
-                        enabledPackages = packagesList.toSet(),
-                        expenseCategories = expenseCats,
-                        incomeCategories = incomeCats,
-                        source = call.argument<String>("source") ?: CashewNativeStore.SOURCE_BOTH,
-                        style = call.argument<String>("style") ?: CashewNativeStore.STYLE_GRID,
-                        recordsTransfers = call.argument<Boolean>("recordsTransfers") ?: false,
-                        categoryLooks = readCategoryLooks(call.argument<List<Map<String, Any?>>>("categoryLooks"))
-                    )
-                    BankInboxSyncJobService.scheduleOrCancel(applicationContext)
-                    SePayLiveService.startOrStop(applicationContext)
-                    BankNotificationListenerService.reconnectIfNeeded(applicationContext)
-                    result.success(true)
+                "syncConfig" -> inBankProcess(result) {
+                    BankProcess.call(applicationContext, "syncConfig", JSONObject(call.arguments as Map<*, *>).toString())
+                    true
                 }
 
-                "syncInboxNow" -> {
-                    BankInboxSync.runAsync(applicationContext) { ok ->
-                        runOnUiThread { result.success(ok) }
-                    }
-                }
-
-                "isBankListenerConnected" -> {
-                    BankNotificationListenerService.reconnectIfNeeded(applicationContext)
-                    result.success(BankNotificationListenerService.isConnected)
+                "syncInboxNow", "isBankListenerConnected" -> inBankProcess(result) {
+                    BankProcess.call(applicationContext, call.method)?.getBoolean(BankProcess.RESULT) ?: false
                 }
 
                 "openBatterySettings" -> {
                     result.success(openBatterySettings())
                 }
 
-                "drainPendingBankUpdates" -> {
-                    result.success(CashewNativeStore.drainPendingUpdates(applicationContext))
+                "drainPendingBankUpdates" -> inBankProcess(result) {
+                    BankProcess.drainPendingUpdates(applicationContext)
                 }
 
-                "getTransferState" -> {
-                    result.success(CashewNativeStore.getTransferStateJson(applicationContext))
+                "getTransferState", "getRecentNotificationLogs" -> inBankProcess(result) {
+                    BankProcess.call(applicationContext, call.method)?.getString(BankProcess.RESULT)
                 }
 
-                "getRecentNotificationLogs" -> {
-                    result.success(CashewNativeStore.getRecentLogsJson(applicationContext))
-                }
-
-                "sendTestNotification" -> {
-                    sendTestNotification(call.argument<String>("style") ?: CashewNativeStore.getStyle(this))
-                    result.success(true)
+                "sendTestNotification" -> inBankProcess(result) {
+                    BankProcess.call(applicationContext, "sendTestNotification", call.argument<String>("style"))
+                    true
                 }
 
                 "refreshAllWidgets" -> {
@@ -190,15 +159,12 @@ class MainActivity : FlutterFragmentActivity() {
     private fun isNotificationAccessGranted(): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
 
-    private fun readCategoryLooks(raw: List<Map<String, Any?>>?): Map<String, CategoryLook> =
-        raw.orEmpty().mapNotNull { item ->
-            val name = item["name"] as? String ?: return@mapNotNull null
-            name to CategoryLook(
-                color = (item["color"] as? Number)?.toInt(),
-                iconName = item["icon"] as? String,
-                emoji = item["emoji"] as? String
-            )
-        }.toMap()
+    private fun inBankProcess(result: MethodChannel.Result, work: () -> Any?) {
+        background.execute {
+            val value = work()
+            runOnUiThread { result.success(value) }
+        }
+    }
 
     /** The app's own page first: that is where ColorOS keeps "allow background activity". */
     private fun openBatterySettings(): Boolean {
@@ -214,29 +180,6 @@ class MainActivity : FlutterFragmentActivity() {
                 false
             }
         }
-    }
-
-    private fun sendTestNotification(style: String) {
-        val categories = CashewNativeStore.getCategories(applicationContext, "out")
-        val content = "Highlands Coffee"
-        val guess = BankNotificationParser.predictLocalCategory(content, "out", categories)
-        val sample = BankTxRecord(
-            id = "${CashewNativeStore.TEST_PREFIX}$style",
-            gateway = "MBBank",
-            transferType = "out",
-            amount = 55000.0,
-            title = "Highlands Coffee (thử)",
-            content = content,
-            referenceCode = null,
-            transactionDate = CashewNativeStore.nowVietnamDateTime(),
-            categoryName = guess,
-            status = "active",
-            updatedAt = CashewNativeStore.nowIsoUtc(),
-            suggestions = listOf(guess),
-            categories = categories
-        )
-        CashewNativeStore.cacheTx(applicationContext, sample)
-        BankTxNotificationHelper.showNewTransaction(applicationContext, sample)
     }
 
     private fun isPostNotificationGranted(): Boolean {

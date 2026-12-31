@@ -90,23 +90,37 @@
         </receiver>
         <service
             android:name=".BankNotificationListenerService"
+            android:process=":bank"
             android:label="${appLabel} (Giao dịch ngân hàng)"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
+            <!-- Music, downloads and navigation update theirs constantly; do not wake up for those -->
+            <meta-data
+                android:name="android.service.notification.disabled_filter_types"
+                android:value="ongoing" />
         </service>
+        <!-- Everything in ":bank" stays in memory all day, apart from the heavy Cashew screen -->
+        <provider
+            android:name=".BankProcessProvider"
+            android:authorities="${applicationId}.bank"
+            android:process=":bank"
+            android:exported="false" />
         <service
             android:name=".BankInboxSyncJobService"
+            android:process=":bank"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
         <service
             android:name=".SePayLiveService"
+            android:process=":bank"
             android:foregroundServiceType="dataSync"
             android:exported="false" />
         <receiver
             android:name=".BankBootReceiver"
+            android:process=":bank"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -115,9 +129,11 @@
         </receiver>
         <receiver
             android:name=".BankTxNotificationActionReceiver"
+            android:process=":bank"
             android:exported="false" />
         <activity
             android:name=".BankTxQuickEditActivity"
+            android:process=":bank"
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"

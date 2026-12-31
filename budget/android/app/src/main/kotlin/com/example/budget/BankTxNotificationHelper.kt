@@ -74,6 +74,30 @@ object BankTxNotificationHelper {
     fun cancel(context: Context, txId: String) =
         NotificationManagerCompat.from(context).cancel(notificationIdFor(context, txId))
 
+    /** A made-up payment, to try a notification style with. */
+    fun showSample(context: Context, style: String) {
+        val content = "Highlands Coffee"
+        val guess = BankNotificationParser.predictLocalCategory(
+            content, "out", CashewNativeStore.getCategories(context, "out")
+        )
+        val sample = BankTxRecord(
+            id = "${CashewNativeStore.TEST_PREFIX}$style",
+            gateway = "MBBank",
+            transferType = "out",
+            amount = 55000.0,
+            title = "Highlands Coffee (thử)",
+            content = content,
+            referenceCode = null,
+            transactionDate = CashewNativeStore.nowVietnamDateTime(),
+            categoryName = guess,
+            status = "active",
+            updatedAt = CashewNativeStore.nowIsoUtc(),
+            suggestions = listOf(guess)
+        )
+        CashewNativeStore.cacheTx(context, sample)
+        showNewTransaction(context, sample)
+    }
+
     /** Announces a payment that was just added. */
     fun showNewTransaction(context: Context, tx: BankTxRecord, via: String? = null) {
         if (tx.status == "ignored") {

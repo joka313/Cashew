@@ -26,7 +26,7 @@ const List<BankNotificationOption> kBankTxSourceOptions = [
     value: "bankapps",
     title: "Chỉ app ngân hàng",
     description:
-        "Đọc thông báo của MBBank, VPBank trên máy này. Dùng được khi không có SePay.",
+        "Đọc thông báo của MBBank, VPBank trên máy này. Ít tốn pin nhất, không cần SePay.",
   ),
   BankNotificationOption(
     value: "sepay",

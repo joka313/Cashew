@@ -495,6 +495,10 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      // Not on screen any more: give the memory for decoded pictures back
+      PaintingBinding.instance.imageCache.clear();
+    }
     if (state == AppLifecycleState.resumed) {
       BankNotificationBridge.instance.drainAndImportPendingTransactions();
       if (isCloudflareSyncConfigured &&

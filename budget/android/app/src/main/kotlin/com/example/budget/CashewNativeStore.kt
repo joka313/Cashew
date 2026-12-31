@@ -24,7 +24,6 @@ data class BankTxRecord(
     val status: String,
     val updatedAt: String,
     val suggestions: List<String>,
-    val categories: List<String>,
     /** When the server first saw this transaction (ISO UTC). Empty for local records. */
     val createdAt: String = "",
     /** Who reported it: "phone", "sepay", or "both" once the server has merged the two. */
@@ -45,11 +44,10 @@ data class BankTxRecord(
         put("created_at", createdAt)
         put("origin", origin)
         put("suggestions", JSONArray(suggestions))
-        put("categories", JSONArray(categories))
     }
 
     companion object {
-        fun fromJsonObject(obj: JSONObject, fallbackCategories: List<String> = emptyList()): BankTxRecord {
+        fun fromJsonObject(obj: JSONObject): BankTxRecord {
             val sugArr = obj.optJSONArray("suggestions")
             val suggestions = mutableListOf<String>()
             if (sugArr != null) {
@@ -71,17 +69,6 @@ data class BankTxRecord(
                     }
                 }
             }
-            val catArr = obj.optJSONArray("categories")
-            val categories = mutableListOf<String>()
-            if (catArr != null) {
-                for (i in 0 until catArr.length()) {
-                    val v = catArr.optString(i).trim()
-                    if (v.isNotEmpty() && !categories.contains(v)) categories.add(v)
-                }
-            }
-            if (categories.isEmpty()) {
-                categories.addAll(fallbackCategories)
-            }
             // JSONObject.optString turns an explicit JSON null into the text "null"
             val refRaw = if (obj.isNull("reference_code")) "" else obj.optString("reference_code", "").trim()
             return BankTxRecord(
@@ -97,7 +84,6 @@ data class BankTxRecord(
                 status = obj.optString("status", "active").ifBlank { "active" },
                 updatedAt = obj.optString("updated_at", ""),
                 suggestions = suggestions,
-                categories = categories,
                 createdAt = obj.optString("created_at", ""),
                 origin = obj.optString("origin", "").ifBlank { originOf(obj) }
             )
@@ -164,7 +150,7 @@ object CashewNativeStore {
     const val STYLE_BUTTONS = "buttons"
     const val STYLE_REPLY = "reply"
 
-    private const val MAX_CACHED_TX = 200
+    private const val MAX_CACHED_TX = 100
     private const val MAX_NOTIFIED_IDS = 1000
 
     val DEFAULT_PACKAGES: Set<String> = setOf("com.mbmobile", "com.vnpay.vpbankonline")
@@ -497,8 +483,7 @@ object CashewNativeStore {
     @Synchronized
     fun getCachedTx(context: Context, txId: String): BankTxRecord? {
         val obj = readJsonObject(context, KEY_TX_CACHE).optJSONObject(resolveId(context, txId)) ?: return null
-        val type = if (obj.optString("transfer_type", "out") == "in") "in" else "out"
-        return BankTxRecord.fromJsonObject(obj, getCategories(context, type))
+        return BankTxRecord.fromJsonObject(obj)
     }
 
     @Synchronized
@@ -623,11 +608,15 @@ object CashewNativeStore {
         prefs(context).edit().putString(KEY_PENDING_UPDATES, updated.toString()).apply()
     }
 
+    /** Hands over the oldest waiting updates and forgets them. Call until it returns "[]". */
     @Synchronized
-    fun drainPendingUpdates(context: Context): String {
-        val raw = prefs(context).getString(KEY_PENDING_UPDATES, "[]") ?: "[]"
-        prefs(context).edit().putString(KEY_PENDING_UPDATES, "[]").apply()
-        return raw
+    fun drainPendingUpdates(context: Context, limit: Int = 200): String {
+        val all = readJsonArray(context, KEY_PENDING_UPDATES)
+        val items = (0 until all.length()).map { all.get(it) }
+        prefs(context).edit()
+            .putString(KEY_PENDING_UPDATES, JSONArray(items.drop(limit)).toString())
+            .apply()
+        return JSONArray(items.take(limit)).toString()
     }
 
     @Synchronized

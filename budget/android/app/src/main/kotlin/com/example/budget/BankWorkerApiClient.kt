@@ -43,8 +43,7 @@ object BankWorkerApiClient {
             val json = JSONObject(respStr)
             if (!json.optBoolean("ok", false)) return null
             val itemObj = json.optJSONObject("item") ?: return null
-            val fallbackCats = CashewNativeStore.getCategories(context, tx.transferType)
-            val txBase = BankTxRecord.fromJsonObject(itemObj, fallbackCats)
+            val txBase = BankTxRecord.fromJsonObject(itemObj)
 
             val suggestions = mutableListOf<String>()
             val sugArr = json.optJSONArray("suggestions")
@@ -54,25 +53,11 @@ object BankWorkerApiClient {
                     if (v.isNotEmpty() && !suggestions.contains(v)) suggestions.add(v)
                 }
             }
-            val categories = mutableListOf<String>()
-            val catArr = json.optJSONArray("categories")
-            if (catArr != null) {
-                for (i in 0 until catArr.length()) {
-                    val v = catArr.optString(i).trim()
-                    if (v.isNotEmpty() && !categories.contains(v)) categories.add(v)
-                }
-            }
-            val orderedCats = CashewNativeStore.normalizeCategories(
-                categories.ifEmpty { fallbackCats },
-                txBase.categoryName,
-                suggestions.ifEmpty { txBase.suggestions }
-            )
             IngestResponse(
                 ok = true,
                 duplicate = json.optBoolean("duplicate", false),
                 tx = txBase.copy(
-                    suggestions = suggestions.ifEmpty { txBase.suggestions.ifEmpty { listOf(txBase.categoryName) } },
-                    categories = orderedCats
+                    suggestions = suggestions.ifEmpty { txBase.suggestions.ifEmpty { listOf(txBase.categoryName) } }
                 )
             )
         } catch (_: Exception) {
@@ -131,23 +116,7 @@ object BankWorkerApiClient {
         return try {
             val json = JSONObject(respStr)
             val arr = json.optJSONArray("items") ?: JSONArray()
-            val list = mutableListOf<BankTxRecord>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val type = if (obj.optString("transfer_type", "out") == "in") "in" else "out"
-                val cats = CashewNativeStore.getCategories(context, type)
-                val record = BankTxRecord.fromJsonObject(obj, cats)
-                list.add(
-                    record.copy(
-                        categories = CashewNativeStore.normalizeCategories(
-                            record.categories,
-                            record.categoryName,
-                            record.suggestions
-                        )
-                    )
-                )
-            }
-            list
+            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { BankTxRecord.fromJsonObject(it) }
         } catch (_: Exception) {
             null
         }
