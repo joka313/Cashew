@@ -185,3 +185,111 @@ BudgetWidgetComputation computeBudgetWidgetMetrics({
     daysLeft: safeDaysLeft,
   );
 }
+
+/// The user's own banks that transfers are recognised between, or null.
+String? ownBankKey(String gateway) {
+  final String g =
+      gateway.toLowerCase().replaceAll(RegExp(r"[^a-z0-9]"), "");
+  if (g == "mb" || g == "mbbank") return "mb";
+  if (g == "vp" || g == "vpb" || g == "vpbank") return "vp";
+  return null;
+}
+
+class OwnBankTransfer {
+  const OwnBankTransfer({
+    required this.outId,
+    required this.inId,
+    required this.outBank,
+    required this.inBank,
+    required this.amount,
+    required this.date,
+    required this.content,
+  });
+
+  final String outId;
+  final String inId;
+  final String outBank;
+  final String inBank;
+  final double amount;
+  final DateTime date;
+  final String content;
+}
+
+class _BankLeg {
+  _BankLeg(this.id, this.bank, this.isIncome, this.amount, this.date,
+      this.ignored, this.content);
+  final String id;
+  final String bank;
+  final bool isIncome;
+  final double amount;
+  final DateTime date;
+  final bool ignored;
+  final String content;
+}
+
+/// Finds money that left one of the user's banks and reached the other: same
+/// amount, opposite direction, at most five minutes apart. Each entry is used
+/// once, closest in time first. BankTransfers.kt applies the same rule.
+///
+/// The incoming side may be "ignored", because the server marks it so by itself.
+/// An ignored outgoing side means the user left it out, so it is not paired.
+List<OwnBankTransfer> matchOwnBankTransfers(
+  List<Map<String, dynamic>> items, {
+  Set<String> excludedIds = const {},
+}) {
+  final Map<String, _BankLeg> legs = {};
+  for (final Map<String, dynamic> item in items) {
+    final String id = (item["id"] ?? "").toString();
+    final String? bank = ownBankKey((item["gateway"] ?? "").toString());
+    final double amount =
+        double.tryParse((item["amount"] ?? "").toString())?.abs() ?? 0;
+    final DateTime? date = DateTime.tryParse(
+        (item["transaction_date"] ?? "").toString().trim().replaceFirst(" ", "T"));
+    if (id.isEmpty || bank == null || amount <= 0 || date == null) continue;
+    if (id.startsWith("test_") || excludedIds.contains(id)) continue;
+    legs[id] = _BankLeg(id, bank, item["transfer_type"] == "in", amount, date,
+        item["status"] == "ignored", (item["content"] ?? "").toString().trim());
+  }
+
+  final List<List<_BankLeg>> candidates = [];
+  final Iterable<_BankLeg> incoming = legs.values.where((l) => l.isIncome);
+  for (final _BankLeg o in legs.values) {
+    if (o.isIncome || o.ignored) continue;
+    for (final _BankLeg i in incoming) {
+      if (o.bank == i.bank || (o.amount - i.amount).abs() >= 1) continue;
+      if (o.date.difference(i.date).abs() > const Duration(minutes: 5)) continue;
+      candidates.add([o, i]);
+    }
+  }
+  candidates.sort((a, b) => a[0]
+      .date
+      .difference(a[1].date)
+      .abs()
+      .compareTo(b[0].date.difference(b[1].date).abs()));
+
+  final Set<String> used = {};
+  final List<OwnBankTransfer> result = [];
+  for (final List<_BankLeg> c in candidates) {
+    final _BankLeg o = c[0], i = c[1];
+    if (used.contains(o.id) || used.contains(i.id)) continue;
+    used.addAll([o.id, i.id]);
+    result.add(OwnBankTransfer(
+      outId: o.id,
+      inId: i.id,
+      outBank: o.bank,
+      inBank: i.bank,
+      amount: o.amount,
+      date: o.date,
+      content: o.content.isNotEmpty ? o.content : i.content,
+    ));
+  }
+  return result;
+}
+
+/// Where to start reading the inbox so that the first side of a transfer is
+/// still there when the second one arrives.
+String inboxCursorWithOverlap(String cursor) {
+  final DateTime? parsed = DateTime.tryParse(cursor);
+  if (parsed == null) return cursor;
+  return parsed.toUtc().subtract(const Duration(minutes: 30)).toIso8601String();
+}

@@ -98,6 +98,7 @@ class MainActivity : FlutterFragmentActivity() {
                         incomeCategories = incomeCats,
                         source = call.argument<String>("source") ?: CashewNativeStore.SOURCE_BOTH,
                         style = call.argument<String>("style") ?: CashewNativeStore.STYLE_GRID,
+                        recordsTransfers = call.argument<Boolean>("recordsTransfers") ?: false,
                         categoryLooks = readCategoryLooks(call.argument<List<Map<String, Any?>>>("categoryLooks"))
                     )
                     BankInboxSyncJobService.scheduleOrCancel(applicationContext)
@@ -123,6 +124,10 @@ class MainActivity : FlutterFragmentActivity() {
 
                 "drainPendingBankUpdates" -> {
                     result.success(CashewNativeStore.drainPendingUpdates(applicationContext))
+                }
+
+                "getTransferState" -> {
+                    result.success(CashewNativeStore.getTransferStateJson(applicationContext))
                 }
 
                 "getRecentNotificationLogs" -> {

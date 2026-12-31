@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/cloudflareSync.dart';
+import 'package:budget/struct/bankTransfers.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/navigationFramework.dart';
@@ -34,6 +35,18 @@ const List<SupportedBankApp> kSupportedBankApps = [
   SupportedBankApp(packageName: "com.mservice.momotransfer", label: "MoMo"),
   SupportedBankApp(packageName: "vn.com.vng.zalopay", label: "ZaloPay"),
 ];
+
+class BankTransferState {
+  const BankTransferState({
+    this.recentItems = const [],
+    this.notTransferIds = const {},
+  });
+
+  final List<Map<String, dynamic>> recentItems;
+
+  /// Payments the user said were not transfers between their own accounts.
+  final Set<String> notTransferIds;
+}
 
 class BankNotificationBridge {
   BankNotificationBridge._();
@@ -127,6 +140,8 @@ class BankNotificationBridge {
           ? rawPackages.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
           : <String>["com.mbmobile", "com.vnpay.vpbankonline"];
 
+      final List<TransactionWallet> wallets = await database.getAllWallets();
+
       final List<TransactionCategory> cats =
           await database.getAllCategories(includeSubCategories: false);
       final List<String> expenseCats = cats
@@ -147,6 +162,10 @@ class BankNotificationBridge {
         "incomeCategories": incomeCats,
         "source": (appStateSettings["bankTxSource"] ?? "both").toString(),
         "style": (appStateSettings["bankNotificationStyle"] ?? "grid").toString(),
+        // Without two separate accounts there is nothing to transfer between
+        "recordsTransfers":
+            resolveBankWalletFk(wallets: wallets, gateway: "MBBank") !=
+                resolveBankWalletFk(wallets: wallets, gateway: "VPBank"),
         "categoryLooks": [
           for (final TransactionCategory c in cats)
             {
@@ -183,6 +202,29 @@ class BankNotificationBridge {
     } catch (_) {}
   }
 
+  /// What the phone knows about recent payments, to recognise transfers with.
+  Future<BankTransferState> getTransferState() async {
+    if (!isSupported) return const BankTransferState();
+    try {
+      final String? raw =
+          await _channel.invokeMethod<String>("getTransferState");
+      final dynamic decoded = jsonDecode(raw ?? "{}");
+      if (decoded is! Map) return const BankTransferState();
+      return BankTransferState(
+        recentItems: ((decoded["items"] as List?) ?? [])
+            .whereType<Map>()
+            .map((m) => Map<String, dynamic>.from(m))
+            .toList(),
+        notTransferIds: ((decoded["notTransfers"] as List?) ?? [])
+            .map((e) => e.toString())
+            .toSet(),
+      );
+    } catch (e) {
+      print("BankNotificationBridge.getTransferState failed: $e");
+      return const BankTransferState();
+    }
+  }
+
   Future<int> drainAndImportPendingTransactions() async {
     if (!isSupported || _draining) return 0;
     _draining = true;
@@ -200,6 +242,9 @@ class BankNotificationBridge {
       final List<Transaction> allTransactions =
           await database.getAllNewTransactions(DateTime(0));
 
+      final BankTransferState transferState = await getTransferState();
+      final Set<String> touchedIds = {};
+
       for (final dynamic item in decoded) {
         if (item is! Map) continue;
         final Map<String, dynamic> map = Map<String, dynamic>.from(item);
@@ -210,9 +255,21 @@ class BankNotificationBridge {
           allCategories: allCategories,
           allWallets: allWallets,
           allTransactions: allTransactions,
+          notTransferIds: transferState.notTransferIds,
         );
+        touchedIds.add(id);
         if (changed) applied++;
       }
+
+      applied += await recordOwnBankTransfers(
+        pool: transferState.recentItems,
+        touchedIds: touchedIds,
+        notTransferIds: transferState.notTransferIds,
+        allWallets: allWallets,
+        allTransactions: allTransactions,
+        walletFor: (String gateway) =>
+            resolveBankWalletFk(wallets: allWallets, gateway: gateway),
+      );
 
       if (applied > 0) {
         renderHomePageWidgetsKey.currentState?.refreshState();

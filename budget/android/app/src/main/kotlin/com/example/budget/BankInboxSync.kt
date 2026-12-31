@@ -86,7 +86,7 @@ object BankInboxSync {
         if (CashewNativeStore.notifiesFromSePay(context) && isRecent(item) &&
             CashewNativeStore.claimNotification(context, tx.id)
         ) {
-            BankTxNotificationHelper.showNewTransaction(context, tx, via = "qua SePay")
+            BankTransfers.announce(context, tx, via = "qua SePay")
         }
         return true
     }

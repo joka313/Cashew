@@ -107,12 +107,13 @@ class BankTxFlowTest {
 
     private fun configure(
         source: String = CashewNativeStore.SOURCE_BOTH,
-        style: String = CashewNativeStore.STYLE_GRID
+        style: String = CashewNativeStore.STYLE_GRID,
+        recordsTransfers: Boolean = false
     ) = CashewNativeStore.syncConfig(
         context, server.url("/").toString(), "test", true,
         CashewNativeStore.DEFAULT_PACKAGES,
         listOf("Dining", "Shopping", "Transit", "Bills & Fees", "Entertainment", "Health", "Gifts", "Travel"),
-        listOf("Income"), source, style,
+        listOf("Income"), source, style, recordsTransfers,
         mapOf(
             "Dining" to CategoryLook(0xFFEF6C00.toInt(), null, "🍜"),
             "Shopping" to CategoryLook(0xFFD81B60.toInt(), null, "🛍"),
@@ -248,6 +249,61 @@ class BankTxFlowTest {
             setOf("Giao dịch mới: -10.000₫", "Giao dịch mới: +10.000₫"),
             shown().map { title(it) }.toSet()
         )
+    }
+
+    @Test
+    fun ownTransferBecomesOneNotificationThatStays() {
+        configure(source = CashewNativeStore.SOURCE_BANK_APPS, recordsTransfers = true)
+        startWatching()
+        bankSays(mb, "Thông báo biến động số dư", mbText("-10,000", "90,000"))
+        waitFor("first side") { shown().size == 1 }
+        assertEquals("Giao dịch mới: -10.000₫", title(shown()[0]))
+        bankSays(vp, "+ 10,000 ₫", "Tài khoản: 01****99\nSố dư: 110,000 ₫")
+        waitFor("transfer") { shown().any { title(it).startsWith("Chuyển") } }
+        val n = shown().single()
+        assertEquals("Chuyển 10.000₫ từ MBBank sang VPBank", title(n))
+        assertEquals(0L, n.timeoutAfter)
+        assertEquals(BankTxNotificationHelper.CHANNEL_ID_HIGH, n.channelId)
+
+        // A refresh changes nothing
+        assertTrue(BankInboxSync.run(context))
+        assertEquals(1, shown().size)
+
+        val pair = CashewNativeStore.getTransferPairs(context).single()
+        pending()
+        tap(BankTxNotificationActionReceiver.ACTION_NOT_TRANSFER, pair.first)
+        assertEquals(setOf("-10.000₫", "+10.000₫"), shown().map { title(it) }.toSet())
+        assertEquals(pair.toList(), CashewNativeStore.getNotTransferIds(context))
+        assertEquals(pair.toList().toSet(), pending().map { it.getString("id") }.toSet())
+    }
+
+    @Test
+    fun transferWithAnAutomaticallyIgnoredSideIsRecognisedOffline() {
+        configure(source = CashewNativeStore.SOURCE_BOTH, recordsTransfers = true)
+        startWatching()
+        inbox.add(item("a1", 10000.0).put("transfer_type", "in").put("status", "ignored"))
+        BankInboxSync.run(context)
+        online = false
+        bankSays(vp, "- 10,000 ₫", "Tài khoản: 01****99\nSố dư: 90,000 ₫")
+        waitFor("transfer") { shown().any { title(it).startsWith("Chuyển") } }
+        assertEquals("Chuyển 10.000₫ từ VPBank sang MBBank", title(shown().single()))
+
+        online = true
+        assertTrue(BankInboxSync.run(context))
+        val (outId, inId) = CashewNativeStore.getTransferPairs(context).single()
+        assertFalse(outId.startsWith(CashewNativeStore.LOCAL_PREFIX))
+        assertEquals("a1", inId)
+        assertEquals(1, shown().size)
+    }
+
+    @Test
+    fun differentAmountsAreNotATransfer() {
+        configure(source = CashewNativeStore.SOURCE_BANK_APPS, recordsTransfers = true)
+        startWatching()
+        bankSays(mb, "Thông báo biến động số dư", mbText("-10,000", "90,000"))
+        bankSays(vp, "+ 12,000 ₫", "Tài khoản: 01****99\nSố dư: 112,000 ₫")
+        waitFor("both") { shown().size == 2 }
+        assertTrue(shown().all { title(it).startsWith("Giao dịch mới") })
     }
 
     @Test

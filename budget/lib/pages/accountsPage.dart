@@ -561,6 +561,18 @@ class AccountsPageState extends State<AccountsPage> {
             onSelected: (String value) =>
                 _updateBankSetting("bankTxSource", value),
           ),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: 4),
+            child: TextFont(
+              text: resolveBankWalletFk(wallets: wallets, gateway: "MBBank") !=
+                      resolveBankWalletFk(wallets: wallets, gateway: "VPBank")
+                  ? "Chuyển tiền giữa MBBank và VPBank được ghi là chuyển giữa hai tài khoản, không tính vào thu chi."
+                  : "Để ghi chuyển tiền giữa MBBank và VPBank là chuyển giữa hai tài khoản, hãy chọn ví riêng cho VPBank ở phần phía trên.",
+              fontSize: 12.5,
+              maxLines: 4,
+              textColor: getColor(context, "textLight"),
+            ),
+          ),
           if (source == "sepay" && !isCloudflareSyncConfigured)
             const Padding(
               padding: EdgeInsetsDirectional.only(top: 4),

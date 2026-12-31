@@ -13,6 +13,7 @@ class BankTxNotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_RESTORE = "com.budget.tracker_app.NOTIF_RESTORE"
         const val ACTION_REOPEN = "com.budget.tracker_app.NOTIF_REOPEN"
 
+        const val ACTION_NOT_TRANSFER = "com.budget.tracker_app.NOTIF_NOT_TRANSFER"
         const val ACTION_TYPED_CATEGORY = "com.budget.tracker_app.NOTIF_TYPED_CATEGORY"
 
         const val KEY_TYPED_CATEGORY = "typed_category"
@@ -35,6 +36,8 @@ class BankTxNotificationActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_PAGE ->
                 BankTxNotificationHelper.showChooser(context, tx, page = intent.getIntExtra(EXTRA_PAGE, 0))
+
+            ACTION_NOT_TRANSFER -> BankTransfers.split(context, tx.id)
 
             ACTION_REOPEN -> BankTxNotificationHelper.showChooser(context, tx)
 

@@ -136,6 +136,9 @@ object CashewNativeStore {
     private const val KEY_SEEN_BANK_NOTIFICATIONS = "seen_bank_notifications"
     private const val KEY_BANK_LINKS = "bank_links"
     private const val HASH_KEEP_MS = 24 * 60 * 60 * 1000L
+    private const val KEY_RECORDS_TRANSFERS = "records_transfers"
+    private const val KEY_TRANSFER_PAIRS = "transfer_pairs"
+    private const val KEY_NOT_TRANSFERS = "not_transfers"
     private const val KEY_LOCAL_ALIASES = "local_aliases"
 
     const val LOCAL_PREFIX = "local_"
@@ -197,6 +200,7 @@ object CashewNativeStore {
         incomeCategories: List<String>,
         source: String = SOURCE_BOTH,
         style: String = STYLE_GRID,
+        recordsTransfers: Boolean = false,
         categoryLooks: Map<String, CategoryLook> = emptyMap()
     ) {
         val cleanedUrl = workerUrl.trim().trimEnd('/')
@@ -206,6 +210,7 @@ object CashewNativeStore {
             if (previousUrl.isNotEmpty() && previousUrl != cleanedUrl) remove(KEY_LAST_INBOX_CURSOR)
             putString(KEY_SOURCE, source)
             putString(KEY_STYLE, style)
+            putBoolean(KEY_RECORDS_TRANSFERS, recordsTransfers)
             if (categoryLooks.isNotEmpty()) {
                 val looks = JSONObject()
                 categoryLooks.forEach { (name, look) ->
@@ -378,6 +383,43 @@ object CashewNativeStore {
 
     fun isLinkedToBankNotification(context: Context, serverId: String): Boolean =
         readJsonObject(context, KEY_BANK_LINKS).has(serverId)
+
+    /** Whether MBBank and VPBank have an account each in Cashew. */
+    fun recordsTransfers(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_RECORDS_TRANSFERS, false)
+
+    /** Recognised transfers as (outgoing id, incoming id). */
+    fun getTransferPairs(context: Context): List<Pair<String, String>> {
+        val arr = readJsonArray(context, KEY_TRANSFER_PAIRS)
+        return (0 until arr.length()).mapNotNull { arr.optJSONArray(it) }
+            .map { resolveId(context, it.optString(0)) to resolveId(context, it.optString(1)) }
+    }
+
+    @Synchronized
+    fun addTransferPair(context: Context, outId: String, inId: String) =
+        saveTransferPairs(context, getTransferPairs(context) + (outId to inId))
+
+    @Synchronized
+    fun splitTransferPair(context: Context, pair: Pair<String, String>) {
+        saveTransferPairs(context, getTransferPairs(context) - pair)
+        val ids = getNotTransferIds(context) + pair.toList()
+        prefs(context).edit().putString(KEY_NOT_TRANSFERS, JSONArray(ids.takeLast(200)).toString()).apply()
+    }
+
+    private fun saveTransferPairs(context: Context, pairs: List<Pair<String, String>>) {
+        val arr = JSONArray(pairs.takeLast(100).map { JSONArray(it.toList()) })
+        prefs(context).edit().putString(KEY_TRANSFER_PAIRS, arr.toString()).apply()
+    }
+
+    fun getNotTransferIds(context: Context): List<String> {
+        val arr = readJsonArray(context, KEY_NOT_TRANSFERS)
+        return (0 until arr.length()).map { resolveId(context, arr.optString(it)) }
+    }
+
+    fun getTransferStateJson(context: Context): String = JSONObject()
+        .put("items", JSONArray(getAllCachedTx(context).map { it.toJsonObject() }))
+        .put("notTransfers", JSONArray(getNotTransferIds(context)))
+        .toString()
 
     /** True the first time this exact bank notification is seen, also across restarts. */
     @Synchronized

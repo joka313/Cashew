@@ -1,0 +1,184 @@
+import 'package:budget/database/tables.dart';
+import 'package:budget/struct/bankNotificationHelpers.dart';
+import 'package:budget/struct/bankTransfers.dart';
+import 'package:budget/struct/cloudflareSync.dart';
+import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/settings.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Map<String, dynamic> leg(String id, String bank, String type, double amount,
+        String time, {String status = "active"}) =>
+    {
+      "id": id,
+      "gateway": bank,
+      "transfer_type": type,
+      "amount": amount,
+      "transaction_date": "2026-12-31 $time",
+      "status": status,
+      "category_name": "Food",
+      "title": "Chuyen tien",
+      "content": "chuyen tien",
+    };
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('matchOwnBankTransfers', () {
+    test('pairs opposite sides even when the server ignored the incoming one',
+        () {
+      final r = matchOwnBankTransfers([
+        leg("i", "MBBank", "in", 10000, "15:40:10", status: "ignored"),
+        leg("o", "VP Bank", "out", 10000, "15:40:00"),
+      ]);
+      expect([r.single.outId, r.single.inId], ["o", "i"]);
+    });
+
+    test('leaves unrelated payments alone', () {
+      final o = leg("o", "MBBank", "out", 10000, "15:40:00");
+      for (final other in [
+        leg("i", "MBBank", "in", 10000, "15:40:00"),
+        leg("i", "VPBank", "out", 10000, "15:40:00"),
+        leg("i", "VPBank", "in", 12000, "15:40:00"),
+        leg("i", "VPBank", "in", 10000, "15:46:00"),
+        leg("i", "TPBank", "in", 10000, "15:40:00"),
+      ]) {
+        expect(matchOwnBankTransfers([o, other]), isEmpty);
+      }
+      final i = leg("i", "VPBank", "in", 10000, "15:40:00");
+      expect(matchOwnBankTransfers([o, i], excludedIds: {"o"}), isEmpty);
+      expect(matchOwnBankTransfers([{...o, "status": "ignored"}, i]), isEmpty);
+    });
+
+    test('repeated equal transfers pair with the closest side, once each', () {
+      final r = matchOwnBankTransfers([
+        leg("o1", "MBBank", "out", 5000, "15:30:00"),
+        leg("o2", "MBBank", "out", 5000, "15:33:00"),
+        leg("i2", "VPBank", "in", 5000, "15:33:05"),
+        leg("i1", "VPBank", "in", 5000, "15:30:05"),
+      ]);
+      expect({for (final t in r) t.outId: t.inId}, {"o1": "i1", "o2": "i2"});
+    });
+  });
+
+  test('the inbox is read again from 30 minutes earlier', () {
+    expect(inboxCursorWithOverlap("2026-12-31T08:40:00.123Z"),
+        "2026-12-31T08:10:00.123Z");
+    expect(inboxCursorWithOverlap("odd"), "odd");
+  });
+
+  group('recording in Cashew', () {
+    late List<TransactionWallet> wallets;
+    late List<TransactionCategory> categories;
+    final out = leg("o", "VPBank", "out", 10000, "15:40:00");
+    final into =
+        leg("i", "MBBank", "in", 10000, "15:40:10", status: "ignored");
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      sharedPreferences = await SharedPreferences.getInstance();
+      appStateSettings["selectedWalletPk"] = "mb";
+      appStateSettings["cloudflareBankWalletPk"] = "mb";
+      appStateSettings["cloudflareVpBankWalletPk"] = "vp";
+      appStateSettings["sharedBudgets"] = false;
+      database = FinanceDatabase(NativeDatabase.memory());
+      for (final pk in ["mb", "vp"]) {
+        await database.into(database.wallets).insert(WalletsCompanion.insert(
+            walletPk: Value(pk),
+            name: pk == "mb" ? "MBBank" : "VPBank",
+            order: 0,
+            currency: Value("vnd")));
+      }
+      await database.into(database.categories).insert(
+          CategoriesCompanion.insert(
+              categoryPk: Value("food"), name: "Food", order: 0));
+      wallets = await database.getAllWallets();
+      categories = await database.getAllCategories(includeSubCategories: true);
+    });
+    tearDown(() => database.close());
+
+    Future<void> sync(List<Map<String, dynamic>> changed,
+        {List<Map<String, dynamic>>? pool,
+        Set<String> split = const {},
+        List<Transaction> manual = const []}) async {
+      for (final item in changed) {
+        await applyBankInboxItem(
+            rawItem: item,
+            allCategories: categories,
+            allWallets: wallets,
+            allTransactions: manual,
+            notTransferIds: split);
+      }
+      await recordOwnBankTransfers(
+          pool: pool ?? changed,
+          touchedIds: {for (final i in changed) i["id"] as String},
+          notTransferIds: split,
+          allWallets: wallets,
+          allTransactions: manual,
+          walletFor: (g) => resolveBankWalletFk(wallets: wallets, gateway: g));
+    }
+
+    Future<Transaction?> tx(String id) =>
+        database.tryGetTransactionFromPk("sepay_$id");
+
+    Future<void> expectTransfer() async {
+      final o = (await tx("o"))!, i = (await tx("i"))!;
+      expect([o.walletFk, o.amount, o.income, o.categoryFk],
+          ["vp", -10000, false, "0"]);
+      expect([i.walletFk, i.amount, i.income, i.categoryFk],
+          ["mb", 10000, true, "0"]);
+      expect(o.pairedTransactionFk, i.transactionPk);
+      final mate = await database.getCloselyRelatedBalanceCorrectionTransaction(i);
+      expect(mate?.transactionPk, o.transactionPk);
+    }
+
+    test('sides arriving in separate syncs become one Cashew transfer',
+        () async {
+      await sync([into]);
+      expect(await tx("i"), isNull);
+      await sync([out], pool: [into, out]);
+      await expectTransfer();
+      // A later server update must not turn it back into spending
+      await sync([out, into]);
+      await expectTransfer();
+      expect((await database.select(database.transactions).get()).length, 2);
+    });
+
+    test('an offline side replaced by its server entry stays a transfer',
+        () async {
+      final local = {...out, "id": "local_1"};
+      await sync([local, into]);
+      expect((await tx("local_1"))!.categoryFk, "0");
+      await sync([{...local, "status": "ignored"}, out], pool: [out, into]);
+      expect(await tx("local_1"), isNull);
+      await expectTransfer();
+    });
+
+    test('"not a transfer" turns both sides back into transactions', () async {
+      await sync([out, into]);
+      await sync([out, {...into, "status": "active"}], split: {"o", "i"});
+      for (final id in ["o", "i"]) {
+        final t = (await tx(id))!;
+        expect([t.categoryFk, t.pairedTransactionFk], ["food", null]);
+      }
+    });
+
+    test('a shared account or a transfer entered by hand is left alone',
+        () async {
+      appStateSettings["cloudflareVpBankWalletPk"] = "mb";
+      await sync([out, into]);
+      expect((await tx("o"))!.categoryFk, "food");
+      expect(await tx("i"), isNull);
+
+      appStateSettings["cloudflareVpBankWalletPk"] = "vp";
+      final byHand = (await tx("o"))!.copyWith(
+          transactionPk: "manual", walletFk: "vp", categoryFk: "0");
+      await database.deleteTransaction("sepay_o", updateSharedEntry: false);
+      await sync([out, into], manual: [byHand]);
+      expect(await tx("o"), isNull);
+      expect(await tx("i"), isNull);
+    });
+  });
+}

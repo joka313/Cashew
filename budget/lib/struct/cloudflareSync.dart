@@ -7,6 +7,7 @@ import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/struct/bankNotificationBridge.dart';
 import 'package:budget/struct/bankNotificationHelpers.dart';
+import 'package:budget/struct/bankTransfers.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/syncClient.dart';
@@ -212,7 +213,7 @@ String _resolveCategoryFk({
   return "1";
 }
 
-String _resolveWalletFk({
+String resolveBankWalletFk({
   required List<TransactionWallet> wallets,
   String gateway = "MBBank",
 }) {
@@ -235,6 +236,7 @@ Future<bool> applyBankInboxItem({
   required List<TransactionCategory> allCategories,
   required List<TransactionWallet> allWallets,
   required List<Transaction> allTransactions,
+  Set<String> notTransferIds = const {},
 }) async {
   final String id = (rawItem["id"] ?? "").toString();
   if (id.isEmpty) return false;
@@ -242,12 +244,22 @@ Future<bool> applyBankInboxItem({
   final String txPk = "sepay_$id";
   final String status = (rawItem["status"] ?? "active").toString();
   final String gateway = (rawItem["gateway"] ?? "MBBank").toString().trim();
-  final String walletFk = _resolveWalletFk(
+  final String walletFk = resolveBankWalletFk(
     wallets: allWallets,
     gateway: gateway.isEmpty ? "MBBank" : gateway,
   );
 
-  final Transaction? existing = await database.tryGetTransactionFromPk(txPk);
+  Transaction? existing = await database.tryGetTransactionFromPk(txPk);
+
+  if (existing != null && isRecordedBankTransfer(existing)) {
+    if (notTransferIds.contains(id)) {
+      // The user said this was not a transfer: import it as usual again
+      existing = withoutTransferLink(existing);
+    } else if (!id.startsWith("local_")) {
+      // The server still lists both sides as separate transactions
+      return false;
+    }
+  }
 
   if (status == "ignored") {
     if (existing != null) {
@@ -304,7 +316,7 @@ Future<bool> applyBankInboxItem({
     pairedTransactionFk: existing?.pairedTransactionFk,
     name: title.isEmpty ? (gateway.isEmpty ? "MBBank" : gateway) : title,
     amount: signedAmount,
-    note: existing?.note.isNotEmpty == true ? existing!.note : trimmedNote,
+    note: (existing?.note ?? "").isNotEmpty ? existing!.note : trimmedNote,
     categoryFk: categoryFk,
     subCategoryFk: null,
     walletFk: existing?.walletFk ?? walletFk,
@@ -336,7 +348,7 @@ Future<int> pullBankInboxFromCloudflare({
   final Uri uri = cursor.isEmpty
       ? Uri.parse("$baseUrl/api/bank-inbox")
       : Uri.parse(
-          "$baseUrl/api/bank-inbox?since=${Uri.encodeQueryComponent(cursor)}",
+          "$baseUrl/api/bank-inbox?since=${Uri.encodeQueryComponent(inboxCursorWithOverlap(cursor))}",
         );
 
   final http.Response res = await http
@@ -361,23 +373,43 @@ Future<int> pullBankInboxFromCloudflare({
   final List<Transaction> allTransactions =
       await database.getAllNewTransactions(DateTime(0));
 
+  final BankTransferState transferState =
+      await BankNotificationBridge.instance.getTransferState();
+  final Set<String> touchedIds = {};
   String maxUpdatedAt = cursor;
   int appliedCount = 0;
 
   for (final dynamic rawItem in items) {
     if (rawItem is! Map<String, dynamic>) continue;
     final String updatedAt = (rawItem["updated_at"] ?? "").toString();
+    // Read again only to find the other side of a transfer
+    if (cursor.isNotEmpty && updatedAt.compareTo(cursor) <= 0) continue;
     if (updatedAt.compareTo(maxUpdatedAt) > 0) {
       maxUpdatedAt = updatedAt;
     }
+    touchedIds.add((rawItem["id"] ?? "").toString());
     final bool changed = await applyBankInboxItem(
       rawItem: rawItem,
       allCategories: allCategories,
       allWallets: allWallets,
       allTransactions: allTransactions,
+      notTransferIds: transferState.notTransferIds,
     );
     if (changed) appliedCount++;
   }
+
+  appliedCount += await recordOwnBankTransfers(
+    pool: [
+      ...transferState.recentItems,
+      ...items.whereType<Map<String, dynamic>>(),
+    ],
+    touchedIds: touchedIds,
+    notTransferIds: transferState.notTransferIds,
+    allWallets: allWallets,
+    allTransactions: allTransactions,
+    walletFor: (String gateway) =>
+        resolveBankWalletFk(wallets: allWallets, gateway: gateway),
+  );
 
   if (maxUpdatedAt.isNotEmpty && maxUpdatedAt != cursor) {
     await updateSettings("cloudflareBankInboxCursor", maxUpdatedAt,

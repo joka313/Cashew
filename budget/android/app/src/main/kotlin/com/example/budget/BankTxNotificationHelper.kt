@@ -80,6 +80,30 @@ object BankTxNotificationHelper {
         }
     }
 
+    /** One notification for both sides of a transfer; it takes the place of theirs. */
+    fun showTransfer(context: Context, from: BankTxRecord, to: BankTxRecord) {
+        ensureChannels(context)
+        NotificationManagerCompat.from(context).cancel(notificationIdFor(context, to.id))
+        val text = "Ghi là chuyển giữa hai tài khoản, không tính vào thu chi"
+        val undo = actionIntent(context, BankTxNotificationActionReceiver.ACTION_NOT_TRANSFER, from.id)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID_HIGH)
+            .setSmallIcon(R.drawable.notification_icon_android2)
+            .setContentTitle("Chuyển ${CashewNativeStore.formatVnd(from.amount)} từ ${from.gateway} sang ${to.gateway}")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSubText(Regex("""\d{2}:\d{2}""").find(from.transactionDate)?.value)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .addAction(0, "Không phải chuyển nội bộ", broadcast(context, "${from.id}:split", undo))
+            .setAutoCancel(true)
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            builder.setContentIntent(
+                PendingIntent.getActivity(context, LIVE_NOTIFICATION_ID, it, PendingIntent.FLAG_IMMUTABLE)
+            )
+        }
+        notifySafely(context, notificationIdFor(context, from.id), builder)
+    }
+
     /**
      * A payment the server left out by itself. It is announced like any other and stays until
      * dismissed; otherwise it looks as if Cashew never saw it.
