@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.core.app.RemoteInput
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -294,6 +295,13 @@ class BankTxFlowTest {
         capture(root, width, name)
         val chip = root.findViewById<View>(R.id.notif_chip_0)
         assertTrue(chip.height >= 42 * density - 1)
+        for (id in listOf(R.id.btn_ignore, R.id.btn_page, R.id.btn_edit)) {
+            val button = root.findViewById<TextView>(id)
+            assertEquals(View.VISIBLE, button.visibility)
+            // Text laid out wider than its button is drawn outside of it
+            assertTrue("${button.text} is cut off", button.layout.width <= button.width)
+            assertEquals("${button.text} is shortened", 0, button.layout.getEllipsisCount(0))
+        }
     }
 
     private fun capture(view: View, width: Int, name: String) {
