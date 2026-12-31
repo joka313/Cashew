@@ -94,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [background, looks]
+        part: [background, looks, android15]
     env:
       CASHEW_TEST_BUILD: '1'
     steps:
@@ -126,7 +126,7 @@ jobs:
 
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.part == 'android15' && 35 || 34 }}
           target: google_apis
           arch: x86_64
           disable-animations: true

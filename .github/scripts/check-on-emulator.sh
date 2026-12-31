@@ -160,5 +160,23 @@ sleep 5
 running $P && echo "OK    Cashew opens from the dark icon" || { echo "FAIL  Cashew does not open from the dark icon"; fail=1; }
 fi
 
+if [ "$PART" = android15 ]; then
+# Android 15 hides notifications that look like one-time codes from apps such as Cashew.
+# All names, codes and amounts are made up.
+post() { on_device "su 2000 cmd notification post $4 -t '$1' '$2' \$'$3'" > /dev/null; sleep 6; }
+said() { adb shell dumpsys notification --noredact | grep -q "$1₫ " && echo "READ   $2" || echo "HIDDEN $2"; }
+code='MBCT NGUYEN VAN A chuyen tien ABCD1234/123456'
+vp='Tài khoản: 01****99\nSố dư: 1,000,000 ₫\n'
+for style in "" "-S bigtext"; do
+  n=$([ -z "$style" ] && echo 1 || echo 2)
+  post "- ${n}0,000 ₫" "a$n" "${vp}NGUYEN VAN A chuyen tien" "$style"; said "−${n}0.000" "VPBank out, plain message ($style)"
+  post "+ ${n}1,000 ₫" "b$n" "${vp}$code" "$style"; said "+${n}1.000" "VPBank in, message with a code ($style)"
+  post "Thông báo biến động số dư" "c$n" "TK 01xxx999|GD: -${n}2,000VND 01/01/26 10:00 |SD: 1,000,000VND|ND: $code" "$style"
+  said "−${n}2.000" "MBBank out, message with a code ($style)"
+  post "+ ${n}3,000 ₫" "d$n" "${vp}NGUYEN VAN A chuyen tien" "$style"; said "+${n}3.000" "VPBank in, plain message ($style)"
+done
+adb shell dumpsys notification --noredact | grep -E "android.title=|android.text=" | cut -c1-160 | head -60
+fi
+
 adb logcat -d -b crash | tail -30
 exit $fail
