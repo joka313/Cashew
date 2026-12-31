@@ -178,6 +178,7 @@ done
 adb shell dumpsys notification --noredact | grep -E "android.title=|android.text=" | cut -c1-160 | head -60
 # What Cashew itself saw, newest first
 on_device "content call --uri content://$P.bank --method getRecentNotificationLogs" | sed 's/},{/},\n{/g' | cut -c1-260 | tee /tmp/log.txt
+grep -q "Android đã ẩn" /tmp/log.txt && echo "OK    knows when Android hid a notification" || { echo "FAIL  did not notice the hidden notifications"; fail=1; }
 fi
 
 adb logcat -d -b crash | tail -30
