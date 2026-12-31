@@ -134,6 +134,11 @@ done
 clear_notifications; bank_says 57,000 ui57; expect_notification 57.000 "announced"; sleep 8
 adb shell cmd statusbar expand-notifications; sleep 3
 tap_on "Next page" && tap_on "Edit name"; sleep 3; shade edit-window-dark
+# A tap in the window only selects; Save closes it
+tap_on "Pets"; sleep 1; shade edit-window-picked
+tap_on "Save"; sleep 2
+adb shell dumpsys notification --noredact > /tmp/notif.txt
+grep -q "−57.000₫ in Pets" /tmp/notif.txt && echo "OK    category saved from the window" || { echo "FAIL  category was not saved from the window"; grep "android.title" /tmp/notif.txt | head; fail=1; }
 adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_HOME
 
 # The home screen icon in light mode, in dark mode, and with "always dark" chosen

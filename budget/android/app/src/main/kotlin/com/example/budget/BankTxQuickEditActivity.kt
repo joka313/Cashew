@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 class BankTxQuickEditActivity : AppCompatActivity() {
     private companion object {
         const val COLUMNS = 4
+        const val STATE_CATEGORY = "category"
     }
 
     private var selectedCategory: String = ""
@@ -28,13 +29,15 @@ class BankTxQuickEditActivity : AppCompatActivity() {
             return
         }
         tx = record
-        selectedCategory = record.categoryName
+        selectedCategory = savedInstanceState?.getString(STATE_CATEGORY) ?: record.categoryName
 
         setContentView(R.layout.activity_bank_tx_quick_edit)
         window?.setLayout(
             (resources.displayMetrics.widthPixels * 0.92).toInt().coerceAtMost(dp(460)),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
+        // A stray tap next to the window must not throw away a choice that is not saved yet
+        setFinishOnTouchOutside(false)
 
         val amountTv = findViewById<TextView>(R.id.quick_edit_amount)
         val metaTv = findViewById<TextView>(R.id.quick_edit_meta)
@@ -53,13 +56,7 @@ class BankTxQuickEditActivity : AppCompatActivity() {
             record.categoryName,
             record.suggestions
         )
-        renderCategoryGrid(categoriesContainer, orderedCats) { chosen ->
-            selectedCategory = chosen
-            saveAndFinish(
-                categoryName = chosen,
-                newTitle = titleInput.text.toString().trim().ifEmpty { record.title }
-            )
-        }
+        renderCategoryGrid(categoriesContainer, orderedCats)
 
         findViewById<TextView>(R.id.quick_edit_transfer_btn).apply {
             visibility = if (BankTransfers.canRecordByHand(context, record)) View.VISIBLE else View.GONE
@@ -84,12 +81,15 @@ class BankTxQuickEditActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderCategoryGrid(
-        container: LinearLayout,
-        categories: List<String>,
-        onPick: (String) -> Unit
-    ) {
-        container.removeAllViews()
+    /** Keeps the choice when the phone is folded, unfolded or turned. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_CATEGORY, selectedCategory)
+    }
+
+    /** A tap only selects; "Save" is what changes the transaction and closes the window. */
+    private fun renderCategoryGrid(container: LinearLayout, categories: List<String>) {
+        val cells = mutableMapOf<String, View>()
         categories.chunked(COLUMNS).forEach { names ->
             val row = LinearLayout(this).apply { setPadding(0, 0, 0, dp(12)) }
             for (i in 0 until COLUMNS) {
@@ -100,18 +100,25 @@ class BankTxQuickEditActivity : AppCompatActivity() {
                     cell.visibility = View.INVISIBLE
                     continue
                 }
-                val selected = name.equals(selectedCategory, ignoreCase = true)
-                cell.contentDescription = if (selected) "$name, selected" else name
-                cell.setOnClickListener { onPick(name) }
-                cell.findViewById<ImageView>(R.id.cell_icon)
-                    .setImageBitmap(CategoryBadge.draw(this, name, 44, selected))
-                cell.findViewById<TextView>(R.id.cell_label).apply {
-                    text = name
-                    if (selected) setTypeface(typeface, Typeface.BOLD)
+                cells[name] = cell
+                cell.findViewById<TextView>(R.id.cell_label).text = name
+                showSelection(cell, name)
+                cell.setOnClickListener {
+                    selectedCategory = name
+                    cells.forEach { (other, view) -> showSelection(view, other) }
                 }
             }
             container.addView(row)
         }
+    }
+
+    private fun showSelection(cell: View, name: String) {
+        val selected = name.equals(selectedCategory, ignoreCase = true)
+        cell.contentDescription = if (selected) "$name, selected" else name
+        cell.findViewById<ImageView>(R.id.cell_icon)
+            .setImageBitmap(CategoryBadge.draw(this, name, 44, selected))
+        cell.findViewById<TextView>(R.id.cell_label).typeface =
+            if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
     }
 
     private fun saveAndFinish(categoryName: String, newTitle: String) {

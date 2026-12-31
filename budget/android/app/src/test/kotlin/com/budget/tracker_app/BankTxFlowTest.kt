@@ -423,10 +423,12 @@ class BankTxFlowTest {
         assertEquals(View.GONE, quickEdit(id).findViewById<View>(R.id.quick_edit_transfer_btn).visibility)
     }
 
-    private fun quickEdit(id: String) = org.robolectric.Robolectric.buildActivity(
+    private fun quickEdit(id: String) = quickEditController(id).setup().get()
+
+    private fun quickEditController(id: String) = org.robolectric.Robolectric.buildActivity(
         BankTxQuickEditActivity::class.java,
         Intent(context, BankTxQuickEditActivity::class.java).putExtra(BankTxNotificationActionReceiver.EXTRA_TX_ID, id)
-    ).setup().get()
+    )
 
     @Test
     fun transferWithAnAutomaticallyIgnoredSideIsRecognisedOffline() {
@@ -739,6 +741,41 @@ class BankTxFlowTest {
     @Test
     @Config(qualifiers = "w384dp-h800dp-night-xhdpi")
     fun gridDark() = screenshotGrid("grid-dark")
+
+    @Test
+    fun categoryInTheWindowIsOnlyChangedBySave() {
+        useFourteenCategories()
+        CashewNativeStore.cacheTx(context, localTx())
+        val before = CashewNativeStore.getCachedTx(context, "local_1")!!.categoryName
+        fun cell(window: BankTxQuickEditActivity, description: String): View? {
+            val found = ArrayList<View>()
+            window.findViewById<View>(R.id.quick_edit_categories_container)
+                .findViewsWithText(found, description, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+            return found.firstOrNull { it.contentDescription.toString() == description }
+        }
+
+        val window = quickEdit("local_1")
+        cell(window, "Travel")!!.performClick()
+        cell(window, "Pets")!!.performClick()
+        assertTrue("window stays open", !window.isFinishing)
+        assertTrue("choice is marked", cell(window, "Pets, selected") != null)
+        assertTrue("only one is marked", cell(window, "Travel") != null && cell(window, before) != null)
+        assertEquals(before, CashewNativeStore.getCachedTx(context, "local_1")!!.categoryName)
+
+        // Closing without saving changes nothing
+        window.findViewById<View>(R.id.quick_edit_cancel_btn).performClick()
+        assertTrue(window.isFinishing)
+        assertEquals(before, CashewNativeStore.getCachedTx(context, "local_1")!!.categoryName)
+
+        val folded = quickEditController("local_1").setup()
+        cell(folded.get(), "Pets")!!.performClick()
+        val kept = android.os.Bundle().also { folded.saveInstanceState(it) }
+        val again = quickEditController("local_1").setup(kept).get()
+        assertTrue("kept when the phone is folded", cell(again, "Pets, selected") != null)
+        again.findViewById<View>(R.id.quick_edit_save_btn).performClick()
+        assertTrue("closes on save", again.isFinishing)
+        assertEquals("Pets", CashewNativeStore.getCachedTx(context, "local_1")!!.categoryName)
+    }
 
     @Test
     fun quickEditWindow() {
