@@ -45,6 +45,9 @@ jobs:
           flutter build apk --release --target-platform android-arm64 --split-per-abi \
             --dart-define=CASHEW_TEST_BUILD=true
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk Cashew-Thu-arm64.apk
+          AAPT=$(ls -1 "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -n 1)
+          "$AAPT" dump badging Cashew-Thu-arm64.apk | grep -E "^package|^application-label:|targetSdk"
+          "$AAPT" dump badging Cashew-Thu-arm64.apk | grep -q "name='com.budget.tracker_app.test'"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -54,6 +57,14 @@ jobs:
       - name: Android unit tests
         working-directory: budget/android
         run: ./gradlew :app:testReleaseUnitTest --tests 'com.budget.tracker_app.*'
+
+      - name: Print test results and notification previews
+        if: always()
+        run: |
+          grep -hoE '<testsuite [^>]*' build/app/test-results/testReleaseUnitTest/*.xml || true
+          for f in android/app/build/notification-screens/*.png; do
+            echo "PNG $(basename "$f") $(base64 -w0 "$f")"
+          done
 
       - uses: actions/upload-artifact@v4
         if: always()
