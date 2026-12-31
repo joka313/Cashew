@@ -3,6 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:drift/drift.dart'
+    show
+        BooleanExpressionOperators,
+        Constant,
+        InsertMode,
+        StringExpressionOperators,
+        Value;
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/struct/bankNotificationBridge.dart';
@@ -231,6 +238,89 @@ String resolveBankWalletFk({
   );
 }
 
+/// Remembers when an entry was last written by the import, so that a change made
+/// by hand in Cashew since then can be told apart from one the import made.
+const String _bankImportTimesKey = "bankImportTimes";
+
+Map<String, int> _bankImportTimes() {
+  try {
+    return Map<String, int>.from(
+        jsonDecode(sharedPreferences.getString(_bankImportTimesKey) ?? "{}"));
+  } catch (_) {
+    return {};
+  }
+}
+
+int _inSeconds(DateTime time) => time.millisecondsSinceEpoch ~/ 1000;
+
+Future<void> _rememberBankImport(String pk, DateTime time) async {
+  final Map<String, int> times = _bankImportTimes()..remove(pk);
+  times[pk] = _inSeconds(time);
+  while (times.length > 300) {
+    times.remove(times.keys.first);
+  }
+  await sharedPreferences.setString(_bankImportTimesKey, jsonEncode(times));
+}
+
+/// True if [existing] was changed after the server last changed [item], by the
+/// user or on another device. The server's older version must not replace it.
+bool _changedSince(Transaction existing, Map<String, dynamic> item) {
+  final DateTime? serverTime =
+      DateTime.tryParse((item["updated_at"] ?? "").toString());
+  final DateTime? localTime = existing.dateTimeModified;
+  if (serverTime == null || localTime == null) return false;
+  if (_bankImportTimes()[existing.transactionPk] == _inSeconds(localTime)) {
+    return false;
+  }
+  return _inSeconds(localTime) >= _inSeconds(serverTime);
+}
+
+/// Marks what the import deleted itself; anything else was deleted by the user.
+const String _bankImportDeletePrefix = "bankimport_";
+
+Future<void> _deleteByBankImport(String pk) async {
+  await database.deleteTransaction(pk, updateSharedEntry: false);
+  await (database.update(database.deleteLogs)
+        ..where((l) =>
+            l.entryPk.equals(pk) &
+            l.deleteLogPk.like("$_bankImportDeletePrefix%").not()))
+      .write(DeleteLogsCompanion.custom(
+    deleteLogPk: const Constant(_bankImportDeletePrefix) +
+        database.deleteLogs.deleteLogPk,
+  ));
+}
+
+Future<void> rememberBankDeletions(List<DeleteLog> deletions) =>
+    database.batch((batch) => batch.insertAll(database.deleteLogs, deletions,
+        mode: InsertMode.insertOrIgnore));
+
+/// The entries of [items] that the user deleted in Cashew, on any device, after
+/// the server last changed them.
+Future<Set<String>> _deletedByUser(Iterable<Map<String, dynamic>> items) async {
+  final Map<String, DateTime> deletedAt = {};
+  for (final DeleteLog log in await database.getAllDeleteLogs()) {
+    if (log.type != DeleteLogType.Transaction) continue;
+    if (log.deleteLogPk.startsWith(_bankImportDeletePrefix)) continue;
+    final DateTime? known = deletedAt[log.entryPk];
+    if (known == null || log.dateTimeModified.isAfter(known)) {
+      deletedAt[log.entryPk] = log.dateTimeModified;
+    }
+  }
+  final Set<String> deleted = {};
+  for (final Map<String, dynamic> item in items) {
+    final String id = (item["id"] ?? "").toString();
+    final DateTime? at = deletedAt[bankTransactionPk(id)];
+    final DateTime? serverTime =
+        DateTime.tryParse((item["updated_at"] ?? "").toString());
+    if (at == null || serverTime == null) continue;
+    if (_inSeconds(at) < _inSeconds(serverTime)) continue;
+    if (await database.tryGetTransactionFromPk(bankTransactionPk(id)) == null) {
+      deleted.add(id);
+    }
+  }
+  return deleted;
+}
+
 Future<bool> applyBankInboxItem({
   required Map<String, dynamic> rawItem,
   required List<TransactionCategory> allCategories,
@@ -250,11 +340,13 @@ Future<bool> applyBankInboxItem({
   );
 
   Transaction? existing = await database.tryGetTransactionFromPk(txPk);
+  bool keepsLocalChanges = existing != null && _changedSince(existing, rawItem);
 
   if (existing != null && isRecordedBankTransfer(existing)) {
     if (notTransferIds.contains(id)) {
       // The user said this was not a transfer: import it as usual again
       existing = withoutTransferLink(existing);
+      keepsLocalChanges = false;
     } else if (!id.startsWith("local_")) {
       // The server still lists both sides as separate transactions
       return false;
@@ -263,11 +355,12 @@ Future<bool> applyBankInboxItem({
 
   if (status == "ignored") {
     if (existing != null) {
-      await database.deleteTransaction(txPk, updateSharedEntry: false);
+      await _deleteByBankImport(txPk);
       return true;
     }
     return false;
   }
+  if (keepsLocalChanges) return false;
 
   final bool isIncome = (rawItem["transfer_type"] ?? "out").toString() == "in";
   final double rawAmount = (rawItem["amount"] is num)
@@ -311,23 +404,36 @@ Future<bool> applyBankInboxItem({
   final String trimmedNote =
       noteText.length > 480 ? noteText.substring(0, 480) : noteText;
 
-  final Transaction txToSave = Transaction(
-    transactionPk: txPk,
-    pairedTransactionFk: existing?.pairedTransactionFk,
-    name: title.isEmpty ? (gateway.isEmpty ? "MBBank" : gateway) : title,
-    amount: signedAmount,
-    note: (existing?.note ?? "").isNotEmpty ? existing!.note : trimmedNote,
-    categoryFk: categoryFk,
-    subCategoryFk: null,
-    walletFk: existing?.walletFk ?? walletFk,
-    dateCreated: existing?.dateCreated ?? txDate,
-    dateTimeModified: DateTime.now(),
-    originalDateDue: existing?.originalDateDue ?? txDate,
-    income: isIncome,
-    paid: true,
-    skipPaid: false,
-    methodAdded: MethodAdded.appLink,
-  );
+  final String name =
+      title.isEmpty ? (gateway.isEmpty ? "MBBank" : gateway) : title;
+  final DateTime now = DateTime.now();
+  // The server only ever changes the name and category of a payment. Its amount
+  // and everything else may have been changed by hand in Cashew.
+  final Transaction txToSave = existing != null
+      ? existing.copyWith(
+          name: name,
+          note: existing.note.isNotEmpty ? existing.note : trimmedNote,
+          categoryFk: categoryFk,
+          subCategoryFk: existing.categoryFk == categoryFk
+              ? const Value.absent()
+              : const Value(null),
+          dateTimeModified: Value(now),
+        )
+      : Transaction(
+          transactionPk: txPk,
+          name: name,
+          amount: signedAmount,
+          note: trimmedNote,
+          categoryFk: categoryFk,
+          walletFk: walletFk,
+          dateCreated: txDate,
+          dateTimeModified: now,
+          originalDateDue: txDate,
+          income: isIncome,
+          paid: true,
+          skipPaid: false,
+          methodAdded: MethodAdded.appLink,
+        );
 
   // insert: false preserves deterministic transactionPk ("sepay_<id>") and
   // triggers InsertMode.insertOrReplace inside createOrUpdateTransaction.
@@ -336,6 +442,10 @@ Future<bool> applyBankInboxItem({
     insert: false,
     updateSharedEntry: false,
   );
+  final Transaction? saved = await database.tryGetTransactionFromPk(txPk);
+  if (saved?.dateTimeModified != null) {
+    await _rememberBankImport(txPk, saved!.dateTimeModified!);
+  }
   return true;
 }
 
@@ -359,11 +469,15 @@ Future<int> importBankItems({
       (item["id"] ?? "").toString(): item,
   };
   final Set<String> duplicates = duplicateBankItemIds(known.values);
-  final List<Map<String, dynamic>> toApply = [...changed];
+  final Set<String> deletedByUser = await _deletedByUser(known.values);
+  final List<Map<String, dynamic>> toApply = [
+    ...changed.where((i) => !deletedByUser.contains(i["id"].toString())),
+  ];
   // An entry left out as a duplicate earlier may turn out to be its own payment
   final List<Map<String, dynamic>> near =
       bankItemsNear(changed, known.values).toList();
   for (final Map<String, dynamic> item in near) {
+    if (deletedByUser.contains(item["id"].toString())) continue;
     final Transaction? existing = await database
         .tryGetTransactionFromPk(bankTransactionPk(item["id"].toString()));
     if (existing == null) toApply.add(item);
@@ -386,7 +500,7 @@ Future<int> importBankItems({
     if (!duplicates.contains(id)) continue;
     final String pk = bankTransactionPk(id);
     if (await database.tryGetTransactionFromPk(pk) == null) continue;
-    await database.deleteTransaction(pk, updateSharedEntry: false);
+    await _deleteByBankImport(pk);
     applied++;
   }
   for (final Map<String, dynamic> item in toApply) {
@@ -405,7 +519,11 @@ Future<int> importBankItems({
       await recordOwnBankTransfers(
         pool: known.values.where((i) => !duplicates.contains(i["id"])).toList(),
         touchedIds: {for (final item in toApply) item["id"].toString()},
-        notTransferIds: {...notTransferIds, ...decidedElsewhere},
+        notTransferIds: {
+          ...notTransferIds,
+          ...decidedElsewhere,
+          ...deletedByUser,
+        },
         allWallets: allWallets,
         allTransactions: allTransactions,
         walletFor: (String gateway) =>
@@ -524,6 +642,7 @@ Future<int> _pullRemoteClientsFromCloudflare({
   required List<dynamic> clients,
 }) async {
   final List<SyncLog> syncLogs = [];
+  final List<DeleteLog> bankDeletions = [];
   final List<({String clientId, DateTime modifiedAt})> syncedClients = [];
 
   for (final dynamic rawClient in clients) {
@@ -653,6 +772,10 @@ Future<int> _pullRemoteClientsFromCloudflare({
           pk: deleteLog.entryPk,
           transactionDateTime: deleteLog.dateTimeModified,
         ));
+        if (deleteLog.type == DeleteLogType.Transaction &&
+            deleteLog.entryPk.startsWith("sepay_")) {
+          bankDeletions.add(deleteLog);
+        }
       }
       syncedClients.add((clientId: watermarkKey, modifiedAt: remoteModified));
     } finally {
@@ -663,6 +786,8 @@ Future<int> _pullRemoteClientsFromCloudflare({
   if (syncLogs.isNotEmpty) {
     await database.processSyncLogs(syncLogs);
   }
+  // Kept so that this device's own bank import doesn't add them again
+  await rememberBankDeletions(bankDeletions);
   for (final item in syncedClients) {
     await setDateOfLastSyncedWithClient(item.clientId, item.modifiedAt);
   }

@@ -136,6 +136,9 @@ void main() {
       await database.into(database.categories).insert(
           CategoriesCompanion.insert(
               categoryPk: Value("food"), name: "Food", order: 0));
+      await database.into(database.categories).insert(
+          CategoriesCompanion.insert(
+              categoryPk: Value("fun"), name: "Fun", order: 1));
       wallets = await database.getAllWallets();
       categories = await database.getAllCategories(includeSubCategories: true);
     });
@@ -248,6 +251,91 @@ void main() {
       await sync([out, into], manual: [byHand]);
       expect(await tx("o"), isNull);
       expect(await tx("i"), isNull);
+    });
+
+    group('changes made by hand', () {
+      final DateTime start = DateTime.now().toUtc();
+      Map<String, dynamic> server(String id, int minute,
+              {String type = "out", String bank = "MBBank", String? title,
+              String? category}) =>
+          {
+            ...leg(id, bank, type, 300000, "10:53:00"),
+            if (title != null) "title": title,
+            if (category != null) "category_name": category,
+            "created_at":
+                start.add(const Duration(hours: -2)).toIso8601String(),
+            "updated_at": start.add(Duration(minutes: minute)).toIso8601String(),
+          };
+      Future<void> editByHand(String id) async =>
+          // Written directly: saving through Cashew would stamp it with the
+          // very second of the import above
+          database.update(database.transactions).replace((await tx(id))!
+              .copyWith(
+                  name: "My half",
+                  amount: -150000,
+                  note: "split",
+                  dateTimeModified: Value(start.add(Duration(minutes: 1)))));
+
+      // A computer that was off for days reads all old entries again
+      test('stay when old entries are read again', () async {
+        for (final bool onPhone in [true, false]) {
+          await sync([server("a", -60)], onPhone: onPhone);
+          await editByHand("a");
+          await sync([server("a", -60)], onPhone: onPhone);
+          final a = (await tx("a"))!;
+          expect([a.name, a.amount, a.note], ["My half", -150000, "split"]);
+        }
+      });
+
+      test('a later choice in a notification changes only name and category',
+          () async {
+        await sync([server("a", -60)]);
+        await editByHand("a");
+        await sync([server("a", 5, title: "Lunch", category: "Fun")]);
+        final a = (await tx("a"))!;
+        expect([a.name, a.categoryFk, a.amount, a.note],
+            ["Lunch", "fun", -150000, "split"]);
+      });
+
+      test('a choice made before the entry was imported still counts',
+          () async {
+        await sync([server("a", -60)]);
+        await sync([server("a", -30, category: "Fun")]);
+        expect((await tx("a"))!.categoryFk, "fun");
+      });
+
+      test('entries deleted in Cashew are not added again', () async {
+        final o = server("o", -60);
+        final i = server("i", -60, type: "in", bank: "VPBank");
+        await sync([o, i]);
+        expect((await tx("o"))!.pairedTransactionFk, "sepay_i");
+        await database.deleteTransactions(["sepay_o", "sepay_i"],
+            updateSharedEntry: false);
+        final List<DeleteLog> logs = await database.getAllDeleteLogs();
+        for (final bool onPhone in [true, false]) {
+          await sync([o, i], onPhone: onPhone);
+          expect([await tx("o"), await tx("i")], [null, null]);
+        }
+
+        // On the computer, which only received the deletion
+        await database.delete(database.deleteLogs).go();
+        await rememberBankDeletions(logs);
+        await rememberBankDeletions(logs);
+        await sync([o, i], onPhone: false);
+        expect([await tx("o"), await tx("i")], [null, null]);
+
+        // Choosing a category for it afterwards brings it back
+        await sync([server("o", 5, category: "Fun")]);
+        expect((await tx("o"))!.categoryFk, "fun");
+      });
+
+      test('an entry ignored and wanted again returns', () async {
+        await sync([server("a", -60)]);
+        await sync([{...server("a", -50), "status": "ignored"}]);
+        expect(await tx("a"), isNull);
+        await sync([server("a", -40)]);
+        expect(await tx("a"), isNotNull);
+      });
     });
 
     test('a payment stored twice by the server is recorded once', () async {
