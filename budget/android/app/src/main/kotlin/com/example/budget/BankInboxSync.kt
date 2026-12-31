@@ -108,7 +108,39 @@ object BankInboxSync {
     /** False when the server answered with a different payment that has the same amount. */
     fun belongsTo(context: Context, response: IngestResponse, local: BankTxRecord): Boolean {
         if (response.duplicate && !isSameBank(response.tx.gateway, local.gateway)) return false
+        // The server may hold this payment twice; the other entry can belong to an earlier notification
+        val twin = twinOf(context, response.tx)
+        if (twin != null && CashewNativeStore.isLinkedToBankNotification(context, twin.id) &&
+            !CashewNativeStore.linkBankNotification(context, twin.id, local.id)
+        ) {
+            return false
+        }
         return CashewNativeStore.linkBankNotification(context, response.tx.id, local.id)
+    }
+
+    /**
+     * The other server entry for the same payment. When the bank app and SePay report a payment in
+     * the same second, the server stores both. duplicateBankItemIds in Dart uses the same rule.
+     */
+    fun twinOf(context: Context, tx: BankTxRecord): BankTxRecord? {
+        val other = when (tx.origin) {
+            "phone" -> "sepay"
+            "sepay" -> "phone"
+            else -> return null
+        }
+        val time = parseTime(tx.transactionDate) ?: return null
+        fun gap(a: BankTxRecord, at: Long) = parseTime(a.transactionDate)?.let { kotlin.math.abs(it - at) } ?: Long.MAX_VALUE
+        val cached = CashewNativeStore.getAllCachedTx(context).filter { it.id != tx.id }
+        val twin = cached.filter { it.origin == other && isSamePayment(it, tx) }.minByOrNull { gap(it, time) }
+            ?: return null
+        // With repeated equal payments, each entry goes with the closest one
+        val twinTime = parseTime(twin.transactionDate) ?: return null
+        val ownGap = kotlin.math.abs(time - twinTime)
+        val closer = cached.any {
+            it.origin == tx.origin && isSamePayment(it, twin) &&
+                (gap(it, twinTime) < ownGap || gap(it, twinTime) == ownGap && it.createdAt < tx.createdAt)
+        }
+        return if (closer) null else twin
     }
 
     /** SePay and the bank apps spell names differently: "VPBank", "VP Bank", "MBBank", "MB". */

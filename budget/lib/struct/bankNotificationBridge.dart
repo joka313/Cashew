@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/cloudflareSync.dart';
-import 'package:budget/struct/bankTransfers.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/navigationFramework.dart';
@@ -243,32 +242,23 @@ class BankNotificationBridge {
           await database.getAllNewTransactions(DateTime(0));
 
       final BankTransferState transferState = await getTransferState();
-      final Set<String> touchedIds = {};
+      final List<Map<String, dynamic>> changed = [];
 
       for (final dynamic item in decoded) {
         if (item is! Map) continue;
         final Map<String, dynamic> map = Map<String, dynamic>.from(item);
         final String id = (map["id"] ?? "").toString();
         if (id.isEmpty || id.startsWith("test_")) continue;
-        final bool changed = await applyBankInboxItem(
-          rawItem: map,
-          allCategories: allCategories,
-          allWallets: allWallets,
-          allTransactions: allTransactions,
-          notTransferIds: transferState.notTransferIds,
-        );
-        touchedIds.add(id);
-        if (changed) applied++;
+        changed.add(map);
       }
 
-      applied += await recordOwnBankTransfers(
+      applied = await importBankItems(
+        changed: changed,
         pool: transferState.recentItems,
-        touchedIds: touchedIds,
         notTransferIds: transferState.notTransferIds,
+        allCategories: allCategories,
         allWallets: allWallets,
         allTransactions: allTransactions,
-        walletFor: (String gateway) =>
-            resolveBankWalletFk(wallets: allWallets, gateway: gateway),
       );
 
       if (applied > 0) {

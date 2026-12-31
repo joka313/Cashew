@@ -339,6 +339,64 @@ Future<bool> applyBankInboxItem({
   return true;
 }
 
+/// Imports the [changed] inbox entries. [pool] holds everything else known about
+/// recent payments, to recognise entries stored twice and transfers with.
+Future<int> importBankItems({
+  required List<Map<String, dynamic>> changed,
+  required List<Map<String, dynamic>> pool,
+  required Set<String> notTransferIds,
+  required List<TransactionCategory> allCategories,
+  required List<TransactionWallet> allWallets,
+  required List<Transaction> allTransactions,
+}) async {
+  final Map<String, Map<String, dynamic>> known = {
+    for (final Map<String, dynamic> item in [...pool, ...changed])
+      (item["id"] ?? "").toString(): item,
+  };
+  final Set<String> duplicates = duplicateBankItemIds(known.values);
+  final List<Map<String, dynamic>> toApply = [...changed];
+  // An entry left out as a duplicate earlier may turn out to be its own payment
+  final List<Map<String, dynamic>> near =
+      bankItemsNear(changed, known.values).toList();
+  for (final Map<String, dynamic> item in near) {
+    final Transaction? existing = await database
+        .tryGetTransactionFromPk(bankTransactionPk(item["id"].toString()));
+    if (existing == null) toApply.add(item);
+  }
+
+  int applied = 0;
+  for (final Map<String, dynamic> item in [...changed, ...near]) {
+    final String id = item["id"].toString();
+    if (!duplicates.contains(id)) continue;
+    final String pk = bankTransactionPk(id);
+    if (await database.tryGetTransactionFromPk(pk) == null) continue;
+    await database.deleteTransaction(pk, updateSharedEntry: false);
+    applied++;
+  }
+  for (final Map<String, dynamic> item in toApply) {
+    if (duplicates.contains(item["id"].toString())) continue;
+    final bool done = await applyBankInboxItem(
+      rawItem: item,
+      allCategories: allCategories,
+      allWallets: allWallets,
+      allTransactions: allTransactions,
+      notTransferIds: notTransferIds,
+    );
+    if (done) applied++;
+  }
+
+  return applied +
+      await recordOwnBankTransfers(
+        pool: known.values.where((i) => !duplicates.contains(i["id"])).toList(),
+        touchedIds: {for (final item in toApply) item["id"].toString()},
+        notTransferIds: notTransferIds,
+        allWallets: allWallets,
+        allTransactions: allTransactions,
+        walletFor: (String gateway) =>
+            resolveBankWalletFk(wallets: allWallets, gateway: gateway),
+      );
+}
+
 Future<int> pullBankInboxFromCloudflare({
   required String baseUrl,
   required String token,
@@ -375,9 +433,8 @@ Future<int> pullBankInboxFromCloudflare({
 
   final BankTransferState transferState =
       await BankNotificationBridge.instance.getTransferState();
-  final Set<String> touchedIds = {};
+  final List<Map<String, dynamic>> changed = [];
   String maxUpdatedAt = cursor;
-  int appliedCount = 0;
 
   for (final dynamic rawItem in items) {
     if (rawItem is! Map<String, dynamic>) continue;
@@ -387,28 +444,19 @@ Future<int> pullBankInboxFromCloudflare({
     if (updatedAt.compareTo(maxUpdatedAt) > 0) {
       maxUpdatedAt = updatedAt;
     }
-    touchedIds.add((rawItem["id"] ?? "").toString());
-    final bool changed = await applyBankInboxItem(
-      rawItem: rawItem,
-      allCategories: allCategories,
-      allWallets: allWallets,
-      allTransactions: allTransactions,
-      notTransferIds: transferState.notTransferIds,
-    );
-    if (changed) appliedCount++;
+    changed.add(rawItem);
   }
 
-  appliedCount += await recordOwnBankTransfers(
+  final int appliedCount = await importBankItems(
+    changed: changed,
     pool: [
       ...transferState.recentItems,
       ...items.whereType<Map<String, dynamic>>(),
     ],
-    touchedIds: touchedIds,
     notTransferIds: transferState.notTransferIds,
+    allCategories: allCategories,
     allWallets: allWallets,
     allTransactions: allTransactions,
-    walletFor: (String gateway) =>
-        resolveBankWalletFk(wallets: allWallets, gateway: gateway),
   );
 
   if (maxUpdatedAt.isNotEmpty && maxUpdatedAt != cursor) {

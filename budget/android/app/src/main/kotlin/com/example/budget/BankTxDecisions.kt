@@ -34,6 +34,13 @@ object BankTxDecisions {
         }
         CashewNativeStore.saveDecision(context, updated.id, ignored, category, title)
         CashewNativeStore.enqueuePendingUpdate(context, updated)
+        // If the server holds this payment twice, both entries get the same choice
+        BankInboxSync.twinOf(context, current)?.let { twin ->
+            val same = twin.copy(status = updated.status, categoryName = updated.categoryName, title = updated.title)
+            CashewNativeStore.cacheTx(context, same.copy(updatedAt = updated.updatedAt))
+            CashewNativeStore.saveDecision(context, twin.id, ignored, category, title)
+            CashewNativeStore.enqueuePendingUpdate(context, same.copy(updatedAt = updated.updatedAt))
+        }
         BankTxNotificationActionReceiver.notifyFlutterChanged(context)
         BankInboxSync.runAsync(context) { ok ->
             if (!ok) BankInboxSyncJobService.runWhenOnline(context)

@@ -71,6 +71,9 @@ object BankTxNotificationHelper {
     fun notificationIdFor(context: Context, txId: String): Int =
         40000 + (CashewNativeStore.notificationKey(context, txId).hashCode() and 0x0FFF)
 
+    fun cancel(context: Context, txId: String) =
+        NotificationManagerCompat.from(context).cancel(notificationIdFor(context, txId))
+
     /** Announces a payment that was just added. */
     fun showNewTransaction(context: Context, tx: BankTxRecord, via: String? = null) {
         if (tx.status == "ignored") {
@@ -83,7 +86,7 @@ object BankTxNotificationHelper {
     /** One notification for both sides of a transfer; it takes the place of theirs. */
     fun showTransfer(context: Context, from: BankTxRecord, to: BankTxRecord) {
         ensureChannels(context)
-        NotificationManagerCompat.from(context).cancel(notificationIdFor(context, to.id))
+        cancel(context, to.id)
         val text = "Ghi là chuyển giữa hai tài khoản, không tính vào thu chi"
         val undo = actionIntent(context, BankTxNotificationActionReceiver.ACTION_NOT_TRANSFER, from.id)
         val builder = NotificationCompat.Builder(context, CHANNEL_ID_HIGH)

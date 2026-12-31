@@ -26,7 +26,9 @@ data class BankTxRecord(
     val suggestions: List<String>,
     val categories: List<String>,
     /** When the server first saw this transaction (ISO UTC). Empty for local records. */
-    val createdAt: String = ""
+    val createdAt: String = "",
+    /** Who reported it: "phone", "sepay", or "both" once the server has merged the two. */
+    val origin: String = ""
 ) {
     fun toJsonObject(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -41,6 +43,7 @@ data class BankTxRecord(
         put("status", status)
         put("updated_at", updatedAt)
         put("created_at", createdAt)
+        put("origin", origin)
         put("suggestions", JSONArray(suggestions))
         put("categories", JSONArray(categories))
     }
@@ -95,8 +98,15 @@ data class BankTxRecord(
                 updatedAt = obj.optString("updated_at", ""),
                 suggestions = suggestions,
                 categories = categories,
-                createdAt = obj.optString("created_at", "")
+                createdAt = obj.optString("created_at", ""),
+                origin = obj.optString("origin", "").ifBlank { originOf(obj) }
             )
+        }
+
+        private fun originOf(obj: JSONObject): String {
+            val phone = obj.optString("description", "").startsWith("Android Notification")
+            val sepay = obj.has("sepay_id") && !obj.isNull("sepay_id")
+            return if (phone && sepay) "both" else if (phone) "phone" else if (sepay) "sepay" else ""
         }
     }
 }
@@ -155,7 +165,7 @@ object CashewNativeStore {
     const val STYLE_REPLY = "reply"
 
     private const val MAX_CACHED_TX = 200
-    private const val MAX_NOTIFIED_IDS = 500
+    private const val MAX_NOTIFIED_IDS = 1000
 
     val DEFAULT_PACKAGES: Set<String> = setOf("com.mbmobile", "com.vnpay.vpbankonline")
 
@@ -364,6 +374,11 @@ object CashewNativeStore {
         return true
     }
 
+    fun isClaimed(context: Context, key: String): Boolean {
+        val arr = readJsonArray(context, KEY_NOTIFIED_TX_IDS)
+        return (0 until arr.length()).any { arr.optString(it) == key }
+    }
+
     /**
      * Ties a server entry to the bank notification it came from. Returns false when the entry
      * already belongs to another notification: the server merges equal amounts within five
@@ -402,7 +417,7 @@ object CashewNativeStore {
     @Synchronized
     fun splitTransferPair(context: Context, pair: Pair<String, String>) {
         saveTransferPairs(context, getTransferPairs(context) - pair)
-        val ids = getNotTransferIds(context) + pair.toList()
+        val ids = (getNotTransferIds(context) + BankTransfers.withTwins(context, pair.toList())).distinct()
         prefs(context).edit().putString(KEY_NOT_TRANSFERS, JSONArray(ids.takeLast(200)).toString()).apply()
     }
 

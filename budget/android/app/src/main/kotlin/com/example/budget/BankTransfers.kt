@@ -9,6 +9,7 @@ import kotlin.math.abs
  * transfer. bankNotificationHelpers.dart applies the same rule when Cashew records it.
  */
 object BankTransfers {
+    private const val SHOWN = "shown:"
     private const val WINDOW_MS = 5 * 60 * 1000L
 
     /** Announces a new payment, together with its other side if that is already known. */
@@ -16,6 +17,10 @@ object BankTransfers {
     fun announce(context: Context, tx: BankTxRecord, via: String?) {
         val paired = CashewNativeStore.getTransferPairs(context).any { tx.id in it.toList() }
         if (paired) return
+        // The same payment, already announced from the other source
+        val twin = BankInboxSync.twinOf(context, tx)
+        if (twin != null && CashewNativeStore.isClaimed(context, SHOWN + twin.id)) return
+        CashewNativeStore.claimNotification(context, SHOWN + tx.id)
         val mate = findMate(context, tx)
         if (mate == null) {
             BankTxNotificationHelper.showNewTransaction(context, tx, via)
@@ -23,7 +28,16 @@ object BankTransfers {
         }
         val (from, to) = if (tx.transferType == "out") tx to mate else mate to tx
         CashewNativeStore.addTransferPair(context, from.id, to.id)
+        for (side in listOf(from, to)) {
+            CashewNativeStore.claimNotification(context, SHOWN + side.id)
+            BankInboxSync.twinOf(context, side)?.let { BankTxNotificationHelper.cancel(context, it.id) }
+        }
         BankTxNotificationHelper.showTransfer(context, from, to)
+    }
+
+    /** These entries plus the other entry of each payment the server stored twice. */
+    fun withTwins(context: Context, ids: List<String>): List<String> = ids.flatMap { id ->
+        listOfNotNull(id, CashewNativeStore.getCachedTx(context, id)?.let { BankInboxSync.twinOf(context, it)?.id })
     }
 
     /** The user says these were two separate payments after all. */
@@ -44,7 +58,7 @@ object BankTransfers {
         if (!CashewNativeStore.recordsTransfers(context)) return null
         val bank = ownBank(tx.gateway) ?: return null
         val time = BankInboxSync.parseTime(tx.transactionDate) ?: return null
-        val taken = CashewNativeStore.getTransferPairs(context).flatMap { it.toList() } +
+        val taken = withTwins(context, CashewNativeStore.getTransferPairs(context).flatMap { it.toList() }) +
             CashewNativeStore.getNotTransferIds(context)
         if (tx.id in taken || isLeftOut(tx)) return null
         return CashewNativeStore.getAllCachedTx(context)

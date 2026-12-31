@@ -1,6 +1,5 @@
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/bankNotificationHelpers.dart';
-import 'package:budget/struct/bankTransfers.dart';
 import 'package:budget/struct/cloudflareSync.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
@@ -69,6 +68,49 @@ void main() {
     expect(inboxCursorWithOverlap("odd"), "odd");
   });
 
+  /// As stored by the server on 31/12: the phone and SePay 0.6 seconds apart.
+  Map<String, dynamic> reported(String id, String by, String type, int second,
+          {String bank = "MBBank", String? edited}) =>
+      {
+        ...leg(id, bank, type, 20000, "18:21:${by == "sepay" ? "00" : "28"}"),
+        "sepay_id": by == "phone" ? null : id.hashCode,
+        "description":
+            by == "sepay" ? "BankAPINotify" : "Android Notification (MBBank)",
+        "created_at": "2026-12-31T11:21:$second.000Z",
+        "updated_at": edited ?? "2026-12-31T11:21:$second.000Z",
+      };
+
+  group('duplicateBankItemIds', () {
+    final p = reported("p", "phone", "out", 29);
+    final s = reported("s", "sepay", "out", 30);
+    test('keeps the first report, or the one the user edited', () {
+      expect(duplicateBankItemIds([p, s]), {"s"});
+      expect(
+          duplicateBankItemIds([
+            p,
+            reported("s", "sepay", "out", 30, edited: "2026-12-31T11:25:00.000Z")
+          ]),
+          {"p"});
+    });
+    test('two real payments of the same amount both stay', () {
+      expect(duplicateBankItemIds([p, reported("p2", "phone", "out", 40)]),
+          isEmpty);
+      expect(duplicateBankItemIds([s, reported("s2", "sepay", "out", 40)]),
+          isEmpty);
+      expect(duplicateBankItemIds([reported("p", "both", "out", 29), s]),
+          isEmpty);
+      expect(
+          duplicateBankItemIds([
+            p, s,
+            reported("p2", "phone", "out", 50),
+            reported("s2", "sepay", "out", 51),
+          ]).length,
+          2);
+      expect(duplicateBankItemIds([p, reported("i", "sepay", "in", 30)]),
+          isEmpty);
+    });
+  });
+
   group('recording in Cashew', () {
     late List<TransactionWallet> wallets;
     late List<TransactionCategory> categories;
@@ -103,21 +145,13 @@ void main() {
         {List<Map<String, dynamic>>? pool,
         Set<String> split = const {},
         List<Transaction> manual = const []}) async {
-      for (final item in changed) {
-        await applyBankInboxItem(
-            rawItem: item,
-            allCategories: categories,
-            allWallets: wallets,
-            allTransactions: manual,
-            notTransferIds: split);
-      }
-      await recordOwnBankTransfers(
+      await importBankItems(
+          changed: changed,
           pool: pool ?? changed,
-          touchedIds: {for (final i in changed) i["id"] as String},
           notTransferIds: split,
+          allCategories: categories,
           allWallets: wallets,
-          allTransactions: manual,
-          walletFor: (g) => resolveBankWalletFk(wallets: wallets, gateway: g));
+          allTransactions: manual);
     }
 
     Future<Transaction?> tx(String id) =>
@@ -179,6 +213,31 @@ void main() {
       await sync([out, into], manual: [byHand]);
       expect(await tx("o"), isNull);
       expect(await tx("i"), isNull);
+    });
+
+    test('a payment stored twice by the server is recorded once', () async {
+      final p = reported("p", "phone", "out", 29);
+      final s = reported("s", "sepay", "out", 30);
+      await sync([s]);
+      expect(await tx("s"), isNotNull);
+      await sync([p], pool: [s]);
+      expect([await tx("p") != null, await tx("s") != null], [true, false]);
+
+      // SePay's second payment was merged into p, so s was a payment of its own
+      await sync([reported("p", "both", "out", 29)], pool: [p, s]);
+      expect([await tx("p") != null, await tx("s") != null], [true, true]);
+    });
+
+    test('a transfer whose side was stored twice stays one transfer', () async {
+      final p = reported("p", "phone", "out", 29);
+      final s = reported("s", "sepay", "out", 30);
+      final i = reported("i", "phone", "in", 31, bank: "VPBank");
+      await sync([s, i]);
+      expect((await tx("s"))!.pairedTransactionFk, "sepay_i");
+      await sync([p], pool: [s, i]);
+      expect(await tx("s"), isNull);
+      expect((await tx("p"))!.pairedTransactionFk, "sepay_i");
+      expect((await database.select(database.transactions).get()).length, 2);
     });
   });
 }

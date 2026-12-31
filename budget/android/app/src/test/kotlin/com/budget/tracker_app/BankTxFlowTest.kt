@@ -48,6 +48,7 @@ class BankTxFlowTest {
     private val classified = CopyOnWriteArrayList<JSONObject>()
     @Volatile private var online = true
     @Volatile private var mergesEqualAmounts = true
+    @Volatile private var storesTwice = false
     @Volatile private var clock = 1
 
     @Before
@@ -83,11 +84,12 @@ class BankTxFlowTest {
                 val b = JSONObject(body)
                 // Like the Worker: an equal amount in the same direction counts as the same payment
                 val equal = inbox.lastOrNull {
-                    mergesEqualAmounts && it.getDouble("amount") == b.getDouble("amount") &&
+                    mergesEqualAmounts && !storesTwice && it.getDouble("amount") == b.getDouble("amount") &&
                         it.getString("transfer_type") == b.getString("transferType")
                 }
                 val item = equal ?: item("srv${inbox.size}", b.getDouble("amount"), b.getString("transactionDate"))
                     .put("transfer_type", b.getString("transferType")).put("gateway", b.getString("gateway"))
+                    .put("description", b.optString("description")).put("sepay_id", JSONObject.NULL)
                     .also { inbox.add(it) }
                 JSONObject().put("ok", true).put("duplicate", equal != null).put("item", item)
             }
@@ -249,6 +251,29 @@ class BankTxFlowTest {
             setOf("Giao dịch mới: -10.000₫", "Giao dịch mới: +10.000₫"),
             shown().map { title(it) }.toSet()
         )
+    }
+
+    /** The phone and SePay reached the server in the same second, so it stored two entries. */
+    @Test
+    fun paymentStoredTwiceByTheServerIsAnnouncedOnce() {
+        startWatching()
+        storesTwice = true
+        bankSays(mb, "Thông báo biến động số dư", mbText("-20,000", "100,000"))
+        waitFor("phone") { shown().size == 1 }
+        inbox.add(item("s1", 20000.0).put("sepay_id", 7).put("description", "BankAPINotify"))
+        assertTrue(BankInboxSync.run(context))
+        assertEquals(1, shown().size)
+
+        // The choice reaches both entries, whichever one Cashew keeps
+        val phoneId = inbox.first { it.optString("description").startsWith("Android") }.getString("id")
+        tap(BankTxNotificationActionReceiver.ACTION_SELECT_CATEGORY, phoneId, "Shopping")
+        waitFor("both sent") { classified.map { it.getString("id") }.toSet() == setOf(phoneId, "s1") }
+        assertTrue(classified.all { it.getString("categoryName") == "Shopping" })
+
+        // A second real payment of the same amount is still announced
+        inbox.add(item("s2", 20000.0).put("sepay_id", 8).put("description", "BankAPINotify"))
+        assertTrue(BankInboxSync.run(context))
+        assertEquals(2, shown().size)
     }
 
     @Test

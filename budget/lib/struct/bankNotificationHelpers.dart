@@ -293,3 +293,82 @@ String inboxCursorWithOverlap(String cursor) {
   if (parsed == null) return cursor;
   return parsed.toUtc().subtract(const Duration(minutes: 30)).toIso8601String();
 }
+
+/// Who reported an inbox entry: "phone", "sepay", or "both" once the server has
+/// merged the two. Empty when unknown.
+String bankItemOrigin(Map<String, dynamic> item) {
+  final String known = (item["origin"] ?? "").toString();
+  if (known.isNotEmpty) return known;
+  final bool phone = (item["description"] ?? "")
+      .toString()
+      .startsWith("Android Notification");
+  if (item["sepay_id"] == null) return phone ? "phone" : "";
+  return phone ? "both" : "sepay";
+}
+
+bool _couldBeSamePayment(Map<String, dynamic> a, Map<String, dynamic> b) {
+  final String? bank = ownBankKey((a["gateway"] ?? "").toString());
+  if (bank == null || bank != ownBankKey((b["gateway"] ?? "").toString())) {
+    return false;
+  }
+  if (a["transfer_type"] != b["transfer_type"]) return false;
+  final double? x = double.tryParse((a["amount"] ?? "").toString());
+  final double? y = double.tryParse((b["amount"] ?? "").toString());
+  if (x == null || y == null || (x.abs() - y.abs()).abs() >= 1) return false;
+  return _timeApart(a, b) <= const Duration(minutes: 5);
+}
+
+Duration _timeApart(Map<String, dynamic> a, Map<String, dynamic> b) {
+  DateTime? time(Map<String, dynamic> m) => DateTime.tryParse(
+      (m["transaction_date"] ?? "").toString().trim().replaceFirst(" ", "T"));
+  final DateTime? x = time(a), y = time(b);
+  if (x == null || y == null) return const Duration(days: 1);
+  return x.difference(y).abs();
+}
+
+bool _wasEdited(Map<String, dynamic> m) =>
+    (m["updated_at"] ?? "").toString() != (m["created_at"] ?? "").toString();
+
+/// Ids of entries that repeat another one. When the bank app and SePay report a
+/// payment in the same second, the server stores it twice. One "phone" entry and
+/// one "sepay" entry are the same payment; two from the same source never are.
+///
+/// Keeps the entry the user edited, otherwise the first one.
+Set<String> duplicateBankItemIds(Iterable<Map<String, dynamic>> items) {
+  final List<Map<String, dynamic>> phone =
+      items.where((i) => bankItemOrigin(i) == "phone").toList();
+  final List<Map<String, dynamic>> sepay =
+      items.where((i) => bankItemOrigin(i) == "sepay").toList();
+  final List<List<Map<String, dynamic>>> candidates = [
+    for (final p in phone)
+      for (final s in sepay)
+        if (_couldBeSamePayment(p, s)) [p, s],
+  ];
+  candidates.sort(
+      (a, b) => _timeApart(a[0], a[1]).compareTo(_timeApart(b[0], b[1])));
+
+  final Set<String> used = {};
+  final Set<String> hidden = {};
+  for (final List<Map<String, dynamic>> c in candidates) {
+    final String p = c[0]["id"].toString(), s = c[1]["id"].toString();
+    if (used.contains(p) || used.contains(s)) continue;
+    used.addAll([p, s]);
+    final bool keepPhone = _wasEdited(c[0]) != _wasEdited(c[1])
+        ? _wasEdited(c[0])
+        : c[0]["created_at"]
+                .toString()
+                .compareTo(c[1]["created_at"].toString()) <=
+            0;
+    hidden.add(keepPhone ? s : p);
+  }
+  return hidden;
+}
+
+/// The entries of [pool] whose own import may change because [changed] did.
+Iterable<Map<String, dynamic>> bankItemsNear(
+  Iterable<Map<String, dynamic>> changed,
+  Iterable<Map<String, dynamic>> pool,
+) =>
+    pool.where((p) =>
+        changed.every((c) => c["id"] != p["id"]) &&
+        changed.any((c) => _couldBeSamePayment(c, p)));
