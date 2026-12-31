@@ -12,11 +12,13 @@ on_device() { # runs a script on the device, so quotes and Vietnamese text survi
   adb shell sh /data/local/tmp/step.sh
 }
 pss() { adb shell dumpsys meminfo "$1" | awk '/TOTAL PSS:/{print int($3/1024); exit} /^ *TOTAL /{print int($2/1024); exit}'; }
-running() { adb shell ps -A -o NAME | tr -d '\r' | grep -qx "$1"; }
+# Not "ps | grep -q": with pipefail that reports a running process as missing
+pid_of() { adb shell pidof "$1" | tr -d '\r'; }
+running() { [ -n "$(pid_of "$1")" ]; }
 bank_says() { on_device "su 2000 cmd notification post -t '- $1 ₫' '$2' 'So du: 90,000 VND'" > /dev/null; }
 expect_notification() {
   for _ in $(seq 1 20); do
-    if adb shell dumpsys notification --noredact | grep -q "Giao dịch mới: -$1"; then
+    if [ "$(adb shell dumpsys notification --noredact | grep -c "Giao dịch mới: -$1")" -gt 0 ]; then
       echo "OK    $2"; return
     fi
     sleep 1
@@ -49,16 +51,19 @@ echo "PSS MB, screen left: main $(pss $P), bank $(pss $P:bank)"
 adb shell dumpsys activity processes | grep -E "(Proc #|PERS).*tracker_app" | head -5
 
 # What Android itself does when it needs memory
+main_before=$(pid_of $P); bank_before=$(pid_of $P:bank)
 adb shell am kill $P; sleep 4
+echo "Process ids: main $main_before -> $(pid_of $P), bank $bank_before -> $(pid_of $P:bank)"
 running $P && { echo "FAIL  Android could not remove the Cashew screen from memory"; fail=1; } || echo "OK    Android can remove the Cashew screen from memory"
-running $P:bank && echo "OK    bank process survived" || { echo "FAIL  bank process gone"; fail=1; }
+[ -n "$bank_before" ] && [ "$(pid_of $P:bank)" = "$bank_before" ] && echo "OK    bank process survived" || { echo "FAIL  bank process gone"; fail=1; }
 bank_says 23,000 t2
 expect_notification 23.000 "still reads bank notifications afterwards"
 running $P && { echo "FAIL  that woke the whole app"; fail=1; } || echo "OK    without waking the whole app"
 echo "PSS MB, afterwards: bank $(pss $P:bank)"
 
 # The system restarts the listener if its process is killed
-adb shell kill -9 "$(adb shell pidof $P:bank | tr -d '\r')"; sleep 20
+adb shell kill -9 "$(pid_of $P:bank)"; sleep 20
+echo "Process ids: bank $bank_before -> $(pid_of $P:bank)"
 bank_says 34,000 t3
 expect_notification 34.000 "reads bank notifications after its own process was killed"
 
