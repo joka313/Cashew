@@ -9,6 +9,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.os.Build
+import android.provider.Settings
 import android.text.SpannableString
 import android.text.style.StyleSpan
 import android.view.View
@@ -22,6 +23,8 @@ object BankTxNotificationHelper {
 
     private const val CHANNEL_ID_LIVE = "cashew_sepay_live"
     const val LIVE_NOTIFICATION_ID = 39999
+    private const val ACCOUNTS_NOTICE_ID = 39998
+    private const val HIDDEN_NOTICE_ID = 39997
 
     private const val OUTCOME_STAYS_MS = 10_000L
     private const val COLUMNS = 4
@@ -114,6 +117,39 @@ object BankTxNotificationHelper {
             )
         }
         notifySafely(context, notificationIdFor(context, from.id), builder)
+    }
+
+    fun showAccountsNotice(context: Context) = showNotice(
+        context, ACCOUNTS_NOTICE_ID, "Choose your VPBank account",
+        "This looks like a transfer between MBBank and VPBank. Cashew can record it as one once each bank " +
+            "has its own account in the bank notification settings.",
+        context.packageManager.getLaunchIntentForPackage(context.packageName)
+    )
+
+    fun showHiddenNotice(context: Context, gateway: String) {
+        val settings = Intent("android.settings.NOTIFICATION_SETTINGS")
+            .takeIf { it.resolveActivity(context.packageManager) != null } ?: Intent(Settings.ACTION_SETTINGS)
+        showNotice(
+            context, HIDDEN_NOTICE_ID, "Couldn't read a $gateway notification",
+            "Android hid its text because it looks like a code. If money moved, add it in Cashew. To let Cashew " +
+                "read these, turn off Enhanced notifications in your phone's notification settings.",
+            settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+
+    private fun showNotice(context: Context, id: Int, title: String, text: String, open: Intent?) {
+        ensureChannels(context)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID_HIGH)
+            .setSmallIcon(R.drawable.notification_icon_android2)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+        if (open != null) {
+            builder.setContentIntent(PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE))
+        }
+        notifySafely(context, id, builder)
     }
 
     /**

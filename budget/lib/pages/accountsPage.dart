@@ -6,6 +6,7 @@ import 'package:budget/functions.dart';
 import 'package:budget/main.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/struct/bankNotificationBridge.dart';
+import 'package:budget/struct/bankNotificationHelpers.dart' show bankKeyOfAccountName;
 import 'package:budget/struct/cloudflareSync.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
@@ -162,8 +163,7 @@ class AccountsPageState extends State<AccountsPage> {
       if (w.walletPk == targetPk) return w.name;
     }
     for (final TransactionWallet w in wallets) {
-      if (w.name.toLowerCase().contains("vpbank") ||
-          w.name.toLowerCase().contains("vpb")) {
+      if (bankKeyOfAccountName(w.name) == "vp") {
         return "${w.name} (tự động nhận diện)";
       }
     }
@@ -267,11 +267,8 @@ class AccountsPageState extends State<AccountsPage> {
                           )
                         : null,
                 onTap: () async {
-                  await updateSettings(
-                    "cloudflareBankWalletPk",
-                    wallet.walletPk,
-                    updateGlobalState: false,
-                  );
+                  await _updateBankSetting(
+                      "cloudflareBankWalletPk", wallet.walletPk);
                   if (mounted) {
                     popRoute(context);
                     setState(() {});
@@ -307,11 +304,7 @@ class AccountsPageState extends State<AccountsPage> {
                         )
                       : null,
               onTap: () async {
-                await updateSettings(
-                  "cloudflareVpBankWalletPk",
-                  "",
-                  updateGlobalState: false,
-                );
+                await _updateBankSetting("cloudflareVpBankWalletPk", "");
                 if (mounted) {
                   popRoute(context);
                   setState(() {});
@@ -334,11 +327,8 @@ class AccountsPageState extends State<AccountsPage> {
                           )
                         : null,
                 onTap: () async {
-                  await updateSettings(
-                    "cloudflareVpBankWalletPk",
-                    wallet.walletPk,
-                    updateGlobalState: false,
-                  );
+                  await _updateBankSetting(
+                      "cloudflareVpBankWalletPk", wallet.walletPk);
                   if (mounted) {
                     popRoute(context);
                     setState(() {});

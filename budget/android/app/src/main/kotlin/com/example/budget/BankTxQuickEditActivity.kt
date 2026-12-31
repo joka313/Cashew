@@ -61,6 +61,15 @@ class BankTxQuickEditActivity : AppCompatActivity() {
             )
         }
 
+        findViewById<TextView>(R.id.quick_edit_transfer_btn).apply {
+            visibility = if (BankTransfers.canRecordByHand(context, record)) View.VISIBLE else View.GONE
+            val direction = if (record.transferType == "out") "to" else "from"
+            text = "Moved $direction my ${BankTransfers.otherOwnBank(record.gateway)}"
+            setOnClickListener {
+                BankTransfers.recordByHand(context, record.id)
+                finish()
+            }
+        }
         findViewById<TextView>(R.id.quick_edit_ignore_btn).setOnClickListener {
             ignoreAndFinish()
         }

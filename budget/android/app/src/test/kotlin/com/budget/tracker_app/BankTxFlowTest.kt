@@ -248,9 +248,10 @@ class BankTxFlowTest {
         startWatching()
         bankSays(vp, "- 10,000 ₫", "Tài khoản: 01****99\nSố dư: 90,000 ₫")
         bankSays(mb, "Thông báo biến động số dư", mbText("+10,000", "110,000"))
-        waitFor("both sides") { shown().size == 2 }
+        // Without an account for each bank Cashew cannot record a transfer, so it asks for them
+        waitFor("both sides and the question") { shown().size == 3 }
         assertEquals(
-            setOf("−10.000₫", "+10.000₫"),
+            setOf("−10.000₫", "+10.000₫", "Choose your VPBank account"),
             shown().map { title(it).substringBefore(" in ") }.toSet()
         )
     }
@@ -338,6 +339,94 @@ class BankTxFlowTest {
         assertEquals(pair.toList(), CashewNativeStore.getNotTransferIds(context))
         assertEquals(pair.toList().toSet(), pending().map { it.getString("id") }.toSet())
     }
+
+    /** What Android 15 shows Cashew instead of a message that looks like a one-time code. */
+    private fun vpIsHidden() = bankSays(vp, "VPBank NEO", "Sensitive notification content hidden")
+
+    private fun log() = CashewNativeStore.getRecentLogsJson(context)
+
+    private fun sides() = pending().associate { it.getString("gateway") to it }
+
+    @Test
+    fun transferIsRecordedWhenAndroidHidesTheOtherSide() {
+        configure(source = CashewNativeStore.SOURCE_BANK_APPS, recordsTransfers = true)
+        startWatching()
+        bankSays(mb, "Thông báo biến động số dư", mbText("-5,000", "90,000"))
+        waitFor("first side") { shown().size == 1 }
+        pending()
+        vpIsHidden()
+        waitFor("transfer") { shown().any { title(it) == "5.000₫ moved from MBBank to VPBank" } }
+        assertEquals(1, shown().size)
+        assertTrue(log(), log().contains(CashewNativeStore.LOG_HIDDEN))
+
+        // Both accounts change, and the side nobody reported reaches the server as well
+        waitFor("both on the server") {
+            assertTrue(BankInboxSync.run(context))
+            inbox.any { it.getString("gateway") == "VPBank" && it.getString("transfer_type") == "in" }
+        }
+        val updates = sides()
+        assertEquals("in", updates.getValue("VPBank").getString("transfer_type"))
+        assertEquals(5000.0, updates.getValue("VPBank").getDouble("amount"), 0.0)
+        assertEquals("out", updates.getValue("MBBank").getString("transfer_type"))
+
+        // If the real one can be read after all, it is not a second payment
+        bankSays(vp, "+ 5,000 ₫", "Tài khoản: 01****99\nSố dư: 110,000 ₫")
+        waitFor("recognised") { log().contains("Đã ghi là chuyển giữa hai tài khoản") }
+        assertEquals(1, shown().size)
+        assertEquals(1, inbox.count { it.getString("gateway") == "VPBank" })
+    }
+
+    @Test
+    fun hiddenSideMayComeFirstAndCanBeUndone() {
+        configure(source = CashewNativeStore.SOURCE_BANK_APPS, recordsTransfers = true)
+        startWatching()
+        vpIsHidden()
+        bankSays(mb, "Thông báo biến động số dư", mbText("+5,000", "90,000"))
+        waitFor("transfer") { shown().any { title(it) == "5.000₫ moved from VPBank to MBBank" } }
+        val pair = CashewNativeStore.getTransferPairs(context).single()
+        pending()
+        tap(BankTxNotificationActionReceiver.ACTION_NOT_TRANSFER, pair.first)
+        assertTrue(title(shown().single()).startsWith("+5.000₫ in "))
+        val made = CashewNativeStore.getCachedTx(context, pair.first)!!
+        assertEquals("ignored", made.status)
+
+        // One hidden notification explains one payment only
+        bankSays(mb, "Thông báo biến động số dư", mbText("-7,000", "83,000"))
+        waitFor("ordinary payment") { shown().any { title(it).startsWith("−7.000₫ in ") } }
+        assertEquals(2, shown().size)
+    }
+
+    @Test
+    fun unexplainedHiddenNotificationIsReportedOnceADay() {
+        configure(source = CashewNativeStore.SOURCE_BANK_APPS, recordsTransfers = true)
+        startWatching()
+        val now = System.currentTimeMillis()
+        for (at in listOf(now, now + 60_000)) {
+            BankTransfers.onHiddenNotification(context, "VPBank", at)
+            BankTransfers.reportIfUnexplained(context, "VPBank", at)
+        }
+        assertEquals("Couldn't read a VPBank notification", title(shown().single()))
+    }
+
+    @Test
+    fun aPaymentCanBeMadeATransferByHand() {
+        configure(source = CashewNativeStore.SOURCE_BANK_APPS, recordsTransfers = true)
+        startWatching()
+        bankSays(mb, "Thông báo biến động số dư", mbText("-5,000", "90,000"))
+        waitFor("payment") { shown().size == 1 }
+        val id = CashewNativeStore.getAllCachedTx(context).single().id
+        val button = quickEdit(id).findViewById<android.widget.TextView>(R.id.quick_edit_transfer_btn)
+        assertEquals(View.VISIBLE, button.visibility)
+        assertEquals("Moved to my VPBank", button.text.toString())
+        button.performClick()
+        assertEquals("5.000₫ moved from MBBank to VPBank", title(shown().single()))
+        assertEquals(View.GONE, quickEdit(id).findViewById<View>(R.id.quick_edit_transfer_btn).visibility)
+    }
+
+    private fun quickEdit(id: String) = org.robolectric.Robolectric.buildActivity(
+        BankTxQuickEditActivity::class.java,
+        Intent(context, BankTxQuickEditActivity::class.java).putExtra(BankTxNotificationActionReceiver.EXTRA_TX_ID, id)
+    ).setup().get()
 
     @Test
     fun transferWithAnAutomaticallyIgnoredSideIsRecognisedOffline() {

@@ -48,6 +48,18 @@ void main() {
       );
     });
 
+    test('recognises a bank however the account name is written', () {
+      for (final name in ['VP Bank', 'VPBank', 'vpb savings', 'Ví VP']) {
+        expect(bankKeyOfAccountName(name), 'vp', reason: name);
+      }
+      for (final name in ['MB Bank', 'MBBank', 'MB']) {
+        expect(bankKeyOfAccountName(name), 'mb', reason: name);
+      }
+      for (final name in ['Daily Account', 'Cash', 'Savings', 'TPBank']) {
+        expect(bankKeyOfAccountName(name), null, reason: name);
+      }
+    });
+
     test('falls back to preferred MBBank or selected wallet for other banks', () {
       expect(
         resolveBankWalletPkForGateway(

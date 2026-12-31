@@ -190,6 +190,20 @@ void main() {
       await expectTransfer();
     });
 
+    test('a payment recorded as spending turns into a transfer afterwards',
+        () async {
+      // Android hid VPBank's own message, so its side was added by the phone
+      final mbOut = leg("o", "MBBank", "out", 5000, "22:04:20");
+      final assumed = leg("local_9_other", "VPBank", "in", 5000, "22:04:20");
+      await sync([mbOut]);
+      expect((await tx("o"))!.categoryFk, "food");
+      await sync([mbOut, assumed]);
+      final o = (await tx("o"))!, i = (await tx("local_9_other"))!;
+      expect([o.walletFk, o.amount, o.categoryFk], ["mb", -5000, "0"]);
+      expect([i.walletFk, i.amount, i.categoryFk], ["vp", 5000, "0"]);
+      expect(o.pairedTransactionFk, i.transactionPk);
+    });
+
     test('"not a transfer" turns both sides back into transactions', () async {
       await sync([out, into]);
       await sync([out, {...into, "status": "active"}], split: {"o", "i"});

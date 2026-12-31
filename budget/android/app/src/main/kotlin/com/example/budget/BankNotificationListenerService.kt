@@ -3,15 +3,24 @@ package com.budget.tracker_app
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.content.res.Resources
+import android.os.Handler
+import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
+import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 
 class BankNotificationListenerService : NotificationListenerService() {
     companion object {
         private val executor = Executors.newSingleThreadExecutor()
         private const val CATCH_UP_MS = 24 * 60 * 60 * 1000L
+        private val LOOK_AGAIN_MS = longArrayOf(4_000L, 20_000L)
+        private const val EXPLAIN_WITHIN_MS = 100_000L
+        private const val HIDDEN_TEXT = "Sensitive notification content hidden"
+
+        private var connected: WeakReference<BankNotificationListenerService>? = null
 
         @Volatile
         var isConnected = false
@@ -19,18 +28,30 @@ class BankNotificationListenerService : NotificationListenerService() {
 
         /** Asks Android to connect again if it, or ColorOS, dropped this service. */
         fun reconnectIfNeeded(context: Context) {
-            if (isConnected || !CashewNativeStore.readsBankApps(context)) return
+            if (!CashewNativeStore.readsBankApps(context)) return
+            if (isConnected) {
+                connected?.get()?.let { it.handler.post(it.lookAgain) }
+                return
+            }
             if (!NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)) return
             requestRebind(ComponentName(context, BankNotificationListenerService::class.java))
         }
     }
 
-    /** Also reads bank notifications that arrived while Cashew was not connected. */
+    private val handler = Handler(Looper.getMainLooper())
+    private val lookAgain = Runnable { readVisibleNotifications() }
+
     override fun onListenerConnected() {
         isConnected = true
+        connected = WeakReference(this)
+        readVisibleNotifications()
+    }
+
+    /** Reads bank notifications that Android did not hand over; each one is only handled once. */
+    private fun readVisibleNotifications() {
         val waiting = try {
             activeNotifications.orEmpty()
-        } catch (_: SecurityException) {
+        } catch (_: Exception) {
             return
         }
         val oldest = System.currentTimeMillis() - CATCH_UP_MS
@@ -63,6 +84,19 @@ class BankNotificationListenerService : NotificationListenerService() {
             else -> subText
         }
         if (!CashewNativeStore.claimBankNotification(this, "${sbn.key}|${sbn.postTime}")) return
+        // The other side of a transfer follows within seconds, and is the one that gets lost
+        LOOK_AGAIN_MS.forEach { handler.postDelayed(lookAgain, it) }
+        if (isHiddenByAndroid(text) || isHiddenByAndroid(bestText)) {
+            CashewNativeStore.addRecentLog(this, pkg, "", "", CashewNativeStore.LOG_HIDDEN)
+            val appContext = applicationContext
+            val gateway = BankNotificationParser.gatewayForPackage(pkg)
+            val postedAt = sbn.postTime
+            executor.execute { BankTransfers.onHiddenNotification(appContext, gateway, postedAt) }
+            handler.postDelayed({
+                executor.execute { BankTransfers.reportIfUnexplained(appContext, gateway, postedAt) }
+            }, EXPLAIN_WITHIN_MS)
+            return
+        }
         if (title.isEmpty() && bestText.isEmpty()) {
             if (isGroupSummary) return
             CashewNativeStore.addRecentLog(this, pkg, "", "", "Thông báo không có nội dung để đọc")
@@ -88,6 +122,13 @@ class BankNotificationListenerService : NotificationListenerService() {
         executor.execute { record(appContext, parsed, title, bestText) }
     }
 
+    /** Since Android 15 the text is replaced when it looks like it holds a one-time code. */
+    private fun isHiddenByAndroid(text: String): Boolean {
+        val system = Resources.getSystem()
+        val id = system.getIdentifier("redacted_notification_message", "string", "android")
+        return text.isNotEmpty() && (text == HIDDEN_TEXT || id != 0 && text == system.getString(id))
+    }
+
     /** ColorOS sometimes drops the connection to save power; ask for it back. */
     override fun onListenerDisconnected() {
         isConnected = false
@@ -96,6 +137,10 @@ class BankNotificationListenerService : NotificationListenerService() {
 
     private fun record(context: Context, parsed: ParsedBankNotification, title: String, text: String) {
         val local = toLocalRecord(context, parsed)
+        if (BankTransfers.isAlreadyAssumed(context, local)) {
+            CashewNativeStore.addRecentLog(context, parsed.packageName, title, text, "Đã ghi là chuyển giữa hai tài khoản")
+            return
+        }
         val answer = BankWorkerApiClient.ingest(context, local)
         val response = answer?.takeIf { BankInboxSync.belongsTo(context, it, local) }
         // Offline, or the server was too slow: SePay may have reported this payment already

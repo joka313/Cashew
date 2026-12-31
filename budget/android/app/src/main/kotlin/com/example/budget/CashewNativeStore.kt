@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.abs
 
 data class BankTxRecord(
     val id: String,
@@ -136,6 +137,10 @@ object CashewNativeStore {
     private const val KEY_TRANSFER_PAIRS = "transfer_pairs"
     private const val KEY_NOT_TRANSFERS = "not_transfers"
     private const val KEY_LOCAL_ALIASES = "local_aliases"
+    private const val KEY_HIDDEN = "hidden_bank_notifications"
+    private const val KEY_ASSUMED = "assumed_sides"
+    private const val KEY_NOTICES = "notices"
+    private const val HIDDEN_REPEAT_MS = 10_000L
 
     const val LOCAL_PREFIX = "local_"
     const val TEST_PREFIX = "test_"
@@ -417,6 +422,67 @@ object CashewNativeStore {
         return (0 until arr.length()).map { resolveId(context, arr.optString(it)) }
     }
 
+    /** The user says this payment is a transfer after all. */
+    @Synchronized
+    fun forgetNotTransfer(context: Context, ids: List<String>) {
+        val kept = getNotTransferIds(context) - ids.toSet()
+        prefs(context).edit().putString(KEY_NOT_TRANSFERS, JSONArray(kept).toString()).apply()
+    }
+
+    /**
+     * A notification of one of the user's banks whose text Android did not show to Cashew.
+     * Returns false for one that only repeats the last, such as a group summary.
+     */
+    @Synchronized
+    fun addHiddenNotification(context: Context, bank: String, time: Long): Boolean {
+        val all = hiddenNotifications(context)
+        if (all.any { it.optString("bank") == bank && abs(it.optLong("time") - time) < HIDDEN_REPEAT_MS }) return false
+        saveHidden(context, all + JSONObject().put("bank", bank).put("time", time))
+        return true
+    }
+
+    /** Uses up a hidden notification of this bank posted around [time], each of them once. */
+    @Synchronized
+    fun takeHiddenNotification(context: Context, bank: String, time: Long, windowMs: Long): Boolean {
+        val all = hiddenNotifications(context)
+        val hit = all.filter { it.optString("bank") == bank && !it.optBoolean("used") }
+            .minByOrNull { abs(it.optLong("time") - time) }
+            ?.takeIf { abs(it.optLong("time") - time) <= windowMs } ?: return false
+        hit.put("used", true)
+        saveHidden(context, all)
+        return true
+    }
+
+    private fun hiddenNotifications(context: Context): List<JSONObject> {
+        val arr = readJsonArray(context, KEY_HIDDEN)
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    }
+
+    private fun saveHidden(context: Context, all: List<JSONObject>) =
+        prefs(context).edit().putString(KEY_HIDDEN, JSONArray(all.takeLast(20)).toString()).apply()
+
+    /** Sides of a transfer that no notification told us about, only the other side did. */
+    fun getAssumedIds(context: Context): List<String> {
+        val arr = readJsonArray(context, KEY_ASSUMED)
+        return (0 until arr.length()).map { resolveId(context, arr.optString(it)) }
+    }
+
+    @Synchronized
+    fun setAssumed(context: Context, id: String, assumed: Boolean) {
+        val ids = getAssumedIds(context) - id + (if (assumed) listOf(id) else emptyList())
+        prefs(context).edit().putString(KEY_ASSUMED, JSONArray(ids.takeLast(50)).toString()).apply()
+    }
+
+    /** True once per day for each kind of notice. */
+    @Synchronized
+    fun claimNotice(context: Context, kind: String): Boolean {
+        val sent = readJsonObject(context, KEY_NOTICES)
+        val now = System.currentTimeMillis()
+        if (now - sent.optLong(kind, 0L) < HASH_KEEP_MS) return false
+        prefs(context).edit().putString(KEY_NOTICES, sent.put(kind, now).toString()).apply()
+        return true
+    }
+
     fun getTransferStateJson(context: Context): String = JSONObject()
         .put("items", JSONArray(getAllCachedTx(context).map { it.toJsonObject() }))
         .put("notTransfers", JSONArray(getNotTransferIds(context)))
@@ -619,6 +685,7 @@ object CashewNativeStore {
         return JSONArray(items.take(limit)).toString()
     }
 
+    const val LOG_HIDDEN = "Android đã ẩn nội dung thông báo này"
     const val LOG_NOT_A_PAYMENT = "Bỏ qua (không khớp biến động)"
 
     /**
@@ -644,7 +711,7 @@ object CashewNativeStore {
             arr.optJSONObject(i)?.let { list.add(it) }
         }
         list.forEach { entry ->
-            val keep = entry.optString("result") != LOG_NOT_A_PAYMENT
+            val keep = entry.optString("result") !in setOf(LOG_NOT_A_PAYMENT, LOG_HIDDEN)
             for (key in listOf("title", "text")) {
                 entry.put(key, if (keep) BankNotificationParser.maskBalance(entry.optString(key)) else "")
             }

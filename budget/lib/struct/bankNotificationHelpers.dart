@@ -44,6 +44,19 @@ class BankWalletCandidate {
   final String name;
 }
 
+/// The bank an account's name stands for: "VP Bank", "VPBank NEO" and "Ví VP" are
+/// all "vp". Null when the name says nothing about MBBank or VPBank.
+String? bankKeyOfAccountName(String name) {
+  final List<String> words = name
+      .toLowerCase()
+      .split(RegExp(r"[^\p{L}\p{N}]+", unicode: true))
+      .where((w) => w.isNotEmpty)
+      .toList();
+  if (words.any((w) => w == "vp" || w.startsWith("vpb"))) return "vp";
+  if (words.any((w) => w == "mb" || w.startsWith("mbb"))) return "mb";
+  return null;
+}
+
 /// Resolves the target Cashew walletPk for an incoming bank transaction based
 /// on gateway (e.g. MBBank vs VPBank) and user preferences.
 String resolveBankWalletPkForGateway({
@@ -57,13 +70,10 @@ String resolveBankWalletPkForGateway({
   bool exists(String pk) => pk.isNotEmpty && wallets.any((w) => w.walletPk == pk);
 
   final String gwLower = gateway.trim().toLowerCase();
-  if (gwLower.contains("vpbank") || gwLower.contains("vpb")) {
+  if (ownBankKey(gateway) == "vp" || gwLower.contains("vpb")) {
     if (exists(preferredVpWalletPk)) return preferredVpWalletPk;
     for (final BankWalletCandidate w in wallets) {
-      if (w.name.toLowerCase().contains("vpbank") ||
-          w.name.toLowerCase().contains("vpb")) {
-        return w.walletPk;
-      }
+      if (bankKeyOfAccountName(w.name) == "vp") return w.walletPk;
     }
   } else if (gwLower == "mb" ||
       gwLower.contains("mbbank") ||
@@ -72,12 +82,7 @@ String resolveBankWalletPkForGateway({
       gwLower == "com.mbmobile") {
     if (exists(preferredMbWalletPk)) return preferredMbWalletPk;
     for (final BankWalletCandidate w in wallets) {
-      final String nameLower = w.name.toLowerCase();
-      if (nameLower.contains("mbbank") ||
-          nameLower.contains("mb bank") ||
-          nameLower == "mb") {
-        return w.walletPk;
-      }
+      if (bankKeyOfAccountName(w.name) == "mb") return w.walletPk;
     }
   }
 

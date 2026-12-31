@@ -176,6 +176,8 @@ for style in "" "-S bigtext"; do
   post "+ ${n}3,000 ₫" "d$n" "${vp}NGUYEN VAN A chuyen tien" "$style"; said "+${n}3.000" "VPBank in, plain message ($style)"
 done
 adb shell dumpsys notification --noredact | grep -E "android.title=|android.text=" | cut -c1-160 | head -60
+# What Cashew itself saw, newest first
+on_device "content call --uri content://$P.bank --method getRecentNotificationLogs" | sed 's/},{/},\n{/g' | cut -c1-260 | tee /tmp/log.txt
 fi
 
 adb logcat -d -b crash | tail -30
