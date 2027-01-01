@@ -13,6 +13,7 @@ import 'package:budget/pages/homePage/homePageWalletSwitcher.dart';
 import 'package:budget/pages/objectivesListPage.dart';
 import 'package:budget/pages/transactionsListPage.dart';
 import 'package:budget/pages/upcomingOverdueTransactionsPage.dart';
+import 'package:budget/struct/appUpdate.dart';
 import 'package:budget/struct/launcherIcon.dart';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
@@ -217,6 +218,19 @@ class MorePages extends StatelessWidget {
               ),
             ],
           ),
+          if (canCheckForAppUpdate)
+            Padding(
+              padding:
+                  EdgeInsetsDirectional.symmetric(vertical: 5, horizontal: 4),
+              child: SettingsContainer(
+                onTap: checkForAppUpdate,
+                title: "Cập nhật ứng dụng",
+                icon: appStateSettings["outlinedIcons"]
+                    ? Icons.system_update_outlined
+                    : Icons.system_update_rounded,
+                isOutlined: true,
+              ),
+            ),
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [

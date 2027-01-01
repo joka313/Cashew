@@ -31,7 +31,7 @@ class HomePageUpcomingTransactions extends StatelessWidget {
             // Since the query uses DateTime.now()
             // We need to refresh every so often to get new data...
             // Is there a better way to do this? listen to database updates?
-            TimerBuilder.periodic(Duration(seconds: 5), builder: (context) {
+            TimerBuilder.periodic(Duration(minutes: 1), builder: (context) {
               return Expanded(
                 child: TransactionsAmountBox(
                   openPage:
@@ -59,7 +59,7 @@ class HomePageUpcomingTransactions extends StatelessWidget {
               );
             }),
             SizedBox(width: 13),
-            TimerBuilder.periodic(Duration(seconds: 5), builder: (context) {
+            TimerBuilder.periodic(Duration(minutes: 1), builder: (context) {
               return Expanded(
                 child: TransactionsAmountBox(
                   openPage:

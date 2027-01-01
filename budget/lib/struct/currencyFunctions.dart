@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 
 Map<String, dynamic> currenciesJSON = {};
 
-loadCurrencyJSON() async {
+Future<void> loadCurrencyJSON() async {
   currenciesJSON = await json.decode(
       await rootBundle.loadString('assets/static/generated/currencies.json'));
 }

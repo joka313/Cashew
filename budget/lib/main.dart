@@ -36,7 +36,8 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:easy_localization/easy_localization.dart';
 
 // Requires hot restart when changed
-bool enableDevicePreview = false && kDebugMode;
+// Const, so that release builds leave the preview tool out
+const bool enableDevicePreview = false;
 bool allowDebugFlags = true || kIsWeb;
 bool allowDangerousDebugFlags = kDebugMode;
 
@@ -46,27 +47,30 @@ void main() async {
     await EasyLocalization.ensureInitialized();
     sharedPreferences = await SharedPreferences.getInstance();
     database = await constructDb('db');
-    notificationPayload = await initializeNotifications();
     entireAppLoaded = false;
-    await loadCurrencyJSON();
-    await loadLanguageNamesJSON();
+    // None of these need each other, so they are loaded side by side
+    final Future<String?> timezoneName = FlutterTimezone.getLocalTimezone();
+    await Future.wait<void>([
+      initializeNotifications().then((payload) => notificationPayload = payload),
+      loadCurrencyJSON(),
+      loadLanguageNamesJSON(),
+      timezoneName,
+    ]);
     await initializeSettings();
     BankNotificationBridge.instance.initialize();
     tz.initializeTimeZones();
-    final String? locationName = await FlutterTimezone.getLocalTimezone();
+    final String? locationName = await timezoneName;
     tz.setLocalLocation(tz.getLocation(locationName ?? "America/New_York"));
     iconObjects.sort((a, b) => (a.mostLikelyCategoryName ?? a.icon)
         .compareTo((b.mostLikelyCategoryName ?? b.icon)));
     setHighRefreshRate();
-    runApp(
-      DevicePreview(
-        enabled: enableDevicePreview,
-        builder: (context) => InitializeLocalizations(
-          child: RestartApp(
-            child: InitializeApp(key: appStateKey),
-          ),
-        ),
+    Widget app = InitializeLocalizations(
+      child: RestartApp(
+        child: InitializeApp(key: appStateKey),
       ),
+    );
+    runApp(
+      enableDevicePreview ? DevicePreview(builder: (context) => app) : app,
     );
   });
 }

@@ -150,8 +150,7 @@ class BottomNavBarState extends State<BottomNavBar> {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(999),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: _BlurUnlessAndroid(
               child: Container(
                 padding: const EdgeInsetsDirectional.symmetric(
                     horizontal: 6, vertical: 6),
@@ -589,6 +588,22 @@ class NavBarIcon extends StatelessWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+/// The pill is 95% opaque, so the blur is barely visible, but Android has to
+/// calculate it again for every frame while the page behind it scrolls.
+class _BlurUnlessAndroid extends StatelessWidget {
+  const _BlurUnlessAndroid({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (getPlatform() == PlatformOS.isAndroid) return child;
+    return BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+      child: child,
     );
   }
 }

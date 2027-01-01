@@ -533,8 +533,8 @@ class AnimatedGooBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     if (appStateSettings["batterySaver"] ||
         kIsWeb ||
-        (getPlatform() == PlatformOS.isIOS &&
-            appStateSettings["iOSAnimatedGoo"] != true) ||
+        // Redraws the screen without a pause, so it is off on phones unless chosen
+        appStateSettings["iOSAnimatedGoo"] != true ||
         appStateSettings["appAnimations"] != AppAnimations.all.index) {
       return Container(
         decoration: BoxDecoration(

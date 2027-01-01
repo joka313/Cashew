@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 String globalAppName = "Cashew";
 
 Map<String, dynamic> languageNamesJSON = {};
-loadLanguageNamesJSON() async {
+Future<void> loadLanguageNamesJSON() async {
   languageNamesJSON = await json
       .decode(await rootBundle.loadString('assets/static/language-names.json'));
 }
