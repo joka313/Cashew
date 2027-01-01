@@ -406,8 +406,8 @@ class DebugPage extends StatelessWidget {
               : Icons.apple_rounded,
         ),
         SettingsContainerSwitch(
-          title: "Fancy budget animations",
-          description: "Enables the animated goo. Uses more battery.",
+          title: "Fancy budget animations on iOS",
+          description: "Enables the animated goo on iOS",
           onSwitched: (value) {
             updateSettings("iOSAnimatedGoo", value,
                 pagesNeedingRefresh: [], updateGlobalState: true);

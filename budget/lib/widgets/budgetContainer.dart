@@ -96,12 +96,15 @@ class BudgetContainer extends StatelessWidget {
                   Stack(
                     children: [
                       Positioned.fill(
-                        child: AnimatedGooBackground(
-                          randomOffset: budget.name.length,
-                          color: HexColor(budget.colour,
-                                  defaultColor:
-                                      Theme.of(context).colorScheme.primary)
-                              .withOpacity(0.8),
+                        // Only the animation is drawn again for each frame, not the whole card
+                        child: RepaintBoundary(
+                          child: AnimatedGooBackground(
+                            randomOffset: budget.name.length,
+                            color: HexColor(budget.colour,
+                                    defaultColor:
+                                        Theme.of(context).colorScheme.primary)
+                                .withOpacity(0.8),
+                          ),
                         ),
                       ),
                       Padding(
@@ -533,8 +536,8 @@ class AnimatedGooBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     if (appStateSettings["batterySaver"] ||
         kIsWeb ||
-        // Redraws the screen without a pause, so it is off on phones unless chosen
-        appStateSettings["iOSAnimatedGoo"] != true ||
+        (getPlatform() == PlatformOS.isIOS &&
+            appStateSettings["iOSAnimatedGoo"] != true) ||
         appStateSettings["appAnimations"] != AppAnimations.all.index) {
       return Container(
         decoration: BoxDecoration(
